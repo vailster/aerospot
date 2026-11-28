@@ -768,6 +768,9 @@ function applyHash() {
 
 let weatherController = null;
 let lastLiveWeather = 0; // when live weather was last requested (ms)
+let lastLiveWeatherOk = 0; // when live weather last arrived (ms)
+// A failed refresh keeps the last reading this long, so weak signal doesn't swap real wind for the default.
+const WEATHER_STALE_MS = 30 * 60000;
 
 async function refreshWeather() {
   weatherController?.abort();
@@ -781,6 +784,7 @@ async function refreshWeather() {
       const data = await fetchLiveWeather({ signal: ctrl.signal });
       if (ctrl.signal.aborted) return;
       state.weather = data;
+      lastLiveWeatherOk = Date.now();
     } else {
       const ymd = londonParts(now()).ymd;
       if (!hourlyCache.has(ymd)) {
@@ -796,7 +800,7 @@ async function refreshWeather() {
     if (ctrl.signal.aborted) return;
     console.warn('Weather unavailable', err);
     state.weatherStatus = 'error';
-    if (state.timeMode === 'live') state.weather = {};
+    if (state.timeMode === 'live' && Date.now() - lastLiveWeatherOk > WEATHER_STALE_MS) state.weather = {};
   }
   scheduleRender(true);
 }
