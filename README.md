@@ -34,10 +34,19 @@ Runway predictions are estimates for planning a spotting trip, not for operation
 * Sunrise, sunset and golden hour for each airport, plus the sun's current position.
 * Each spotting location is rated front-lit, side-lit or backlit, based on which way you face to shoot from that spot.
 
+### Runway diagram
+* An at-a-glance picture of each airport, drawn to scale from real coordinates (north up).
+* Labelled, arrowed approach and climb-out paths ("LANDING 27L", "DEPARTING 27R"), with a small plane flying along each one.
+* The wind's direction and speed are shown across the top, so you can see aircraft landing into it.
+* Runway ends in use are highlighted, and a runway used for both landings and departures has its own style.
+* **Heathrow:** a switch previews the other half of the day's alternation (before or after 15:00).
+
 ### Spotting locations
-* A runway diagram drawn from real coordinates, and an OpenStreetMap map with every spot.
+* Numbered spots, with the same numbers on the diagram, the map and the spot list. On the diagram, a wedge shows which way you face.
 * Spots light up when they suit the current runway configuration.
-* Each spot has photos, access notes, tips and a directions link.
+* An OpenStreetMap map shows every spot alongside live aircraft.
+* Each spot has an illustrative photo, access notes, tips and a directions link.
+* Each airport page has a "Good to Know" card of tips, such as Heathrow's 15:00 runway swap or London City's weekend closure.
 
 ### Simulation & sharing
 * Pick any date and time (UK) to see the planned runways and that day's forecast or historical wind. You can also set the wind by hand.
@@ -47,9 +56,9 @@ Runway predictions are estimates for planning a spotting trip, not for operation
 * Installable as an app (PWA) that keeps working on poor signal: the site files and recently viewed map tiles are cached.
 * Keyboard accessible:
   * The compass is a slider that responds to the arrow keys.
-  * Spot cards and map pins are buttons.
+  * Spot cards, diagram pins and map pins can be reached and opened with the keyboard.
   * The spot details open in a native dialog that closes with Escape.
-* Honours reduced-motion settings.
+* Honours reduced-motion settings, including pausing the diagram's moving planes.
 
 ---
 
@@ -58,18 +67,20 @@ Runway predictions are estimates for planning a spotting trip, not for operation
 ```
 public/                 Everything that is deployed
   index.html, styles.css
-  js/data.js            Airports, runways, hours, spotting locations (edit facts here)
+  js/data.js            Airports, runways, hours, tips, spotting locations (edit facts here)
   js/ops.js             Pure runway / hours / alternation logic
   js/time.js            Europe/London time helpers
   js/sun.js             Sun position and sun times
   js/weather.js         METAR + Open-Meteo fetching
   js/traffic.js         ADS-B fetching and runway inference
   js/urlstate.js        Shareable URL state
+  js/diagram.js         Runway diagram SVG
+  js/icons.js           Renders the Lucide icon subset
   js/main.js            UI
   sw.js, manifest.webmanifest
   vendor/               Self-hosted Leaflet 1.9.4 and a generated Lucide icon subset
 test/                   Unit tests (node:test, no dependencies)
-scripts/build-icons.mjs Regenerates vendor/icons.js after adding an icon
+scripts/build-icons.mjs Regenerates vendor/icons.js from the icons the site references
 ```
 
 No build step and no third-party scripts at runtime. Everything is served from the site itself, under a strict Content Security Policy (`firebase.json`).
@@ -85,5 +96,7 @@ npm run serve        # http://localhost:8080
 npm test             # unit tests
 npm install && npm run build:icons   # only after adding a new icon
 ```
+
+Icons are picked up from `data-lucide="..."` in the HTML, `icon('...')` in the scripts, and `icon: '...'` in `public/js/data.js`.
 
 Pushing to `main` runs the tests and then deploys to Firebase Hosting. Each pull request gets a preview URL.
