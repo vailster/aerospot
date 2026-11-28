@@ -714,6 +714,7 @@ function applyHash() {
 // ---------------------------------------------------------------- weather
 
 let weatherController = null;
+let lastLiveWeather = 0; // when live weather was last requested (ms)
 
 async function refreshWeather() {
   weatherController?.abort();
@@ -721,6 +722,7 @@ async function refreshWeather() {
   weatherController = ctrl;
   try {
     if (state.timeMode === 'live') {
+      lastLiveWeather = Date.now();
       state.weatherStatus = 'loading';
       scheduleRender(true);
       const data = await fetchLiveWeather({ signal: ctrl.signal });
@@ -903,8 +905,12 @@ function init() {
 
   window.addEventListener('hashchange', applyHash);
   document.addEventListener('visibilitychange', () => {
+    // Nothing is fetched while the page isn't visible; catch up on return.
     if (document.hidden) stopTraffic();
-    else if (state.timeMode === 'live') startTraffic();
+    else if (state.timeMode === 'live') {
+      startTraffic();
+      if (state.windMode === 'auto' && Date.now() - lastLiveWeather >= WEATHER_INTERVAL_MS) refreshWeather();
+    }
   });
 
   applyHash();
@@ -913,7 +919,9 @@ function init() {
   setInterval(() => {
     if (state.timeMode === 'live') { renderClock(); scheduleRender(); }
   }, 1000);
-  setInterval(() => { if (state.timeMode === 'live' && state.windMode === 'auto') refreshWeather(); }, WEATHER_INTERVAL_MS);
+  setInterval(() => {
+    if (state.timeMode === 'live' && state.windMode === 'auto' && !document.hidden) refreshWeather();
+  }, WEATHER_INTERVAL_MS);
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker registration failed', err));
