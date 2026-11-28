@@ -11,6 +11,10 @@ import { fetchLiveWeather, fetchHourlyWeather } from './weather.js';
 import { diagramSvg, airportSpots } from './diagram.js';
 import { parseHash, buildHash } from './urlstate.js';
 import { icon, renderIcons } from './icons.js';
+import {
+  CARDS, DEFAULT_LAYOUT, loadLayout, saveLayout, moveCard, switchColumn, setHidden, applyDragOrder, isDefault,
+} from './layout.js';
+import Sortable from '../vendor/sortablejs-1.15.7/sortable.esm.min.js';
 
 // Sun times differ by only a couple of minutes across the four airports.
 const LONDON_CENTRE = [51.5074, -0.1278];
@@ -181,8 +185,84 @@ function renderDashboard(opsAll) {
 
 let leaflet = null; // { map, runways: Map, spots: Map, code }
 
+// Card markup for the airport page, keyed by layout id.
+function airportCards(code) {
+  const ap = AIRPORTS[code];
+  const cards = {
+    runways: `
+      <h3>${icon('plane-takeoff')} Active Runways</h3>
+      <div id="d-runways"></div>
+      <p class="hours-line" id="d-status"></p>
+      ${fr24Button(code)}`,
+    wind: `
+      <h3>${icon('wind')} Wind at ${esc(ap.name)}</h3>
+      <div id="d-wind"></div>`,
+    tips: `
+      <h3>${icon('lightbulb')} Good to Know</h3>
+      <ul class="tip-grid">
+        ${ap.tips.map(t => `
+          <li class="tip-tile">
+            <span class="tip-icon">${icon(t.icon)}</span>
+            <span><strong>${esc(t.title)}</strong>${esc(t.text)}</span>
+          </li>`).join('')}
+      </ul>`,
+    light: `
+      <h3>${icon('sun')} Light at the Spots</h3>
+      <div id="d-light"></div>`,
+    spots: `
+      <h3>${icon('map-pin')} Spotting Locations</h3>
+      <div class="spotting-list" id="d-spots"></div>`,
+    diagram: `
+      <div class="map-card-header">
+        <h3>${icon('git-commit-horizontal')} Runway Diagram</h3>
+        <div id="d-preview" class="preview-toggle"></div>
+      </div>
+      <div class="airport-diagram" id="d-diagram"></div>
+      <ul class="legend dg-legend" aria-label="Diagram key">
+        <li class="legend-item"><span class="key-line arrival"></span> Landing</li>
+        <li class="legend-item"><span class="key-line departure"></span> Departing</li>
+        <li class="legend-item"><span class="key-line mixed"></span> Same runway for both</li>
+        <li class="legend-item"><span class="key-line idle"></span> Not in use</li>
+        <li class="legend-item"><span class="key-pin">1</span> Spot (bright = good now, wedge = where you face)</li>
+      </ul>
+      <div class="spot-key" id="d-spot-key"></div>`,
+    map: `
+      <div class="map-card-header">
+        <h3>${icon('map')} Map</h3>
+      </div>
+      <div class="leaflet-host" id="d-map" role="region" aria-label="Map of ${esc(ap.name)} with spotting locations"></div>
+      <div class="map-tips">${icon('info')}<span>Select a pin for photos, directions and lighting. Bright pins suit the current runway configuration.</span></div>`,
+  };
+  if (code === 'LHR') {
+    cards.alternation = `
+      <h3>${icon('calendar')} Alternation & Respite</h3>
+      <div id="d-alternation"></div>`;
+  }
+  return cards;
+}
+
+// Toolbar shown on each card while editing the layout.
+function cardTools(id) {
+  const name = esc(CARDS[id]);
+  return `
+    <div class="card-tools">
+      <span class="card-handle" title="Drag to move" aria-hidden="true">${icon('grip-vertical')}</span>
+      <span class="card-tools-spacer"></span>
+      <button type="button" class="card-tool" data-layout-action="up" data-card="${id}" aria-label="Move ${name} up" title="Move up">${icon('arrow-up')}</button>
+      <button type="button" class="card-tool" data-layout-action="down" data-card="${id}" aria-label="Move ${name} down" title="Move down">${icon('arrow-down')}</button>
+      <button type="button" class="card-tool" data-layout-action="column" data-card="${id}" aria-label="Move ${name} to the other column" title="Move to the other column (top or bottom section on small screens)">${icon('arrow-left-right')}</button>
+      <button type="button" class="card-tool" data-layout-action="hide" data-card="${id}" aria-label="Hide ${name}" title="Hide">${icon('eye-off')}</button>
+    </div>`;
+}
+
 function buildAirportView(code) {
   const ap = AIRPORTS[code];
+  const cards = airportCards(code);
+  const section = id => `
+    <section class="glass-card ${id === 'diagram' || id === 'map' ? 'map-card' : 'detail-card'}" data-card="${id}" aria-label="${esc(CARDS[id])}">
+      ${cardTools(id)}
+      ${cards[id]}
+    </section>`;
   $('view-airport').innerHTML = `
     <div class="detail-header glass-card">
       <a href="#/" class="back-link">${icon('chevron-left')} Back to Dashboard</a>
@@ -190,66 +270,139 @@ function buildAirportView(code) {
         <h2>${esc(ap.fullName)}</h2>
         <span id="d-badge"></span>
       </div>
-      <span class="airport-code-large">${ap.code} / ${ap.icao}</span>
+      <div class="detail-header-end">
+        <span class="airport-code-large">${ap.code} / ${ap.icao}</span>
+        <button type="button" class="btn-secondary layout-toggle" id="layout-toggle" aria-pressed="false">${icon('layout-dashboard')} <span>Edit layout</span></button>
+      </div>
+    </div>
+    <div class="layout-bar glass-card" id="layout-bar" hidden>
+      <p>${icon('move')} <span>Drag cards by the handle, or use the arrow buttons. Your layout is saved in this browser and used for every airport.</span></p>
+      <div class="layout-hidden" id="layout-hidden"></div>
+      <div class="layout-bar-actions">
+        <button type="button" class="btn-secondary" id="layout-reset">${icon('rotate-ccw')} <span>Reset layout</span></button>
+        <button type="button" class="btn-secondary layout-done" id="layout-done">${icon('check')} <span>Done</span></button>
+      </div>
     </div>
     <div class="detail-grid">
-      <div class="detail-info-pane">
-        <section class="glass-card detail-card">
-          <h3>${icon('plane-takeoff')} Active Runways</h3>
-          <div id="d-runways"></div>
-          <p class="hours-line" id="d-status"></p>
-          ${fr24Button(code)}
-        </section>
-        ${code === 'LHR' ? `<section class="glass-card detail-card"><h3>${icon('calendar')} Alternation & Respite</h3><div id="d-alternation"></div></section>` : ''}
-        <section class="glass-card detail-card">
-          <h3>${icon('wind')} Wind at ${esc(ap.name)}</h3>
-          <div id="d-wind"></div>
-        </section>
-        <section class="glass-card detail-card">
-          <h3>${icon('lightbulb')} Good to Know</h3>
-          <ul class="tip-grid">
-            ${ap.tips.map(t => `
-              <li class="tip-tile">
-                <span class="tip-icon">${icon(t.icon)}</span>
-                <span><strong>${esc(t.title)}</strong>${esc(t.text)}</span>
-              </li>`).join('')}
-          </ul>
-        </section>
-        <section class="glass-card detail-card">
-          <h3>${icon('sun')} Light at the Spots</h3>
-          <div id="d-light"></div>
-        </section>
-        <section class="glass-card detail-card">
-          <h3>${icon('map-pin')} Spotting Locations</h3>
-          <div class="spotting-list" id="d-spots"></div>
-        </section>
-      </div>
-      <div class="detail-map-pane">
-        <section class="glass-card map-card">
-          <div class="map-card-header">
-            <h3>${icon('git-commit-horizontal')} Runway Diagram</h3>
-            <div id="d-preview" class="preview-toggle"></div>
-          </div>
-          <div class="airport-diagram" id="d-diagram"></div>
-          <ul class="legend dg-legend" aria-label="Diagram key">
-            <li class="legend-item"><span class="key-line arrival"></span> Landing</li>
-            <li class="legend-item"><span class="key-line departure"></span> Departing</li>
-            <li class="legend-item"><span class="key-line mixed"></span> Same runway for both</li>
-            <li class="legend-item"><span class="key-line idle"></span> Not in use</li>
-            <li class="legend-item"><span class="key-pin">1</span> Spot (bright = good now, wedge = where you face)</li>
-          </ul>
-          <div class="spot-key" id="d-spot-key"></div>
-        </section>
-        <section class="glass-card map-card">
-          <div class="map-card-header">
-            <h3>${icon('map')} Map</h3>
-          </div>
-          <div class="leaflet-host" id="d-map" role="region" aria-label="Map of ${esc(ap.name)} with spotting locations"></div>
-          <div class="map-tips">${icon('info')}<span>Select a pin for photos, directions and lighting. Bright pins suit the current runway configuration.</span></div>
-        </section>
-      </div>
+      <div class="detail-info-pane" data-column="left">${Object.keys(cards).map(section).join('')}</div>
+      <div class="detail-map-pane" data-column="right"></div>
     </div>`;
   initLeaflet(code);
+  applyLayout();
+  initSortable();
+  setEditing(editingLayout);
+}
+
+// ---------------------------------------------------------------- customisable layout
+
+let layout = loadLayout();
+let editingLayout = false;
+let sortables = [];
+
+/** Cards present on this page and not hidden, in either column. */
+function shownCards() {
+  return [...document.querySelectorAll('#view-airport [data-card]')]
+    .map(el => el.dataset.card)
+    .filter(id => !layout.hidden.includes(id));
+}
+
+/** Put each card in its column and order, hide hidden ones, refresh the controls. */
+function applyLayout() {
+  const view = $('view-airport');
+  for (const col of ['left', 'right']) {
+    const host = view.querySelector(`[data-column="${col}"]`);
+    for (const id of layout[col]) {
+      const el = view.querySelector(`section[data-card="${id}"]`);
+      if (el) host.appendChild(el);
+    }
+  }
+  const shown = shownCards();
+  for (const el of view.querySelectorAll('section[data-card]')) {
+    el.hidden = layout.hidden.includes(el.dataset.card);
+  }
+  for (const col of ['left', 'right']) {
+    const ids = layout[col].filter(id => shown.includes(id));
+    ids.forEach((id, i) => {
+      const el = view.querySelector(`section[data-card="${id}"]`);
+      el.querySelector('[data-layout-action="up"]').disabled = i === 0;
+      el.querySelector('[data-layout-action="down"]').disabled = i === ids.length - 1;
+    });
+  }
+  const hiddenHere = layout.hidden.filter(id => view.querySelector(`section[data-card="${id}"]`));
+  $('layout-hidden').innerHTML = hiddenHere.length
+    ? `<span class="muted small">Hidden:</span> ${hiddenHere.map(id => `<button type="button" class="spot-chip" data-layout-action="show" data-card="${id}">${icon('eye')} ${esc(CARDS[id])}</button>`).join('')}`
+    : '';
+  $('layout-reset').disabled = isDefault(layout);
+  // Leaflet measures its container once; tell it when the card moves or resizes.
+  if (leaflet) requestAnimationFrame(() => leaflet?.map.invalidateSize());
+}
+
+function updateLayout(next, message) {
+  layout = next;
+  saveLayout(layout);
+  applyLayout();
+  if (message) toast(message);
+}
+
+function setEditing(on) {
+  editingLayout = on;
+  const view = $('view-airport');
+  view.classList.toggle('editing-layout', on);
+  $('layout-bar').hidden = !on;
+  const btn = $('layout-toggle');
+  btn.setAttribute('aria-pressed', String(on));
+  sortables.forEach(sb => sb.option('disabled', !on));
+  if (leaflet) requestAnimationFrame(() => leaflet?.map.invalidateSize());
+}
+
+function initSortable() {
+  sortables.forEach(sb => sb.destroy());
+  sortables = [...document.querySelectorAll('#view-airport [data-column]')].map(host => Sortable.create(host, {
+    group: 'airport-cards',
+    handle: '.card-handle',
+    draggable: 'section[data-card]',
+    animation: 150,
+    ghostClass: 'card-ghost',
+    // Sortable's own pointer dragging: consistent on mouse and touch, and not
+    // subject to browser quirks in native drag-and-drop.
+    forceFallback: true,
+    fallbackOnBody: true,
+    fallbackTolerance: 3,
+    scroll: true,
+    bubbleScroll: true,
+    disabled: !editingLayout,
+    onEnd: () => {
+      const shown = shownCards();
+      const order = col => [...document.querySelectorAll(`#view-airport [data-column="${col}"] > section[data-card]`)]
+        .map(el => el.dataset.card).filter(id => shown.includes(id));
+      let next = applyDragOrder(layout, 'left', order('left'), shown);
+      next = applyDragOrder(next, 'right', order('right'), shown);
+      updateLayout(next);
+    },
+  }));
+}
+
+const normaliseDefault = () => ({ left: [...DEFAULT_LAYOUT.left], right: [...DEFAULT_LAYOUT.right], hidden: [] });
+
+function handleLayoutAction(btn) {
+  const { layoutAction: action, card: id } = btn.dataset;
+  const name = CARDS[id];
+  if (action === 'up' || action === 'down') {
+    updateLayout(moveCard(layout, id, action === 'up' ? -1 : 1, shownCards()), `${name} moved ${action}`);
+    // Keep keyboard focus on the card that moved.
+    const section = document.querySelector(`#view-airport section[data-card="${id}"]`);
+    const same = section.querySelector(`[data-layout-action="${action}"]`);
+    (same.disabled ? section.querySelector(`[data-layout-action="${action === 'up' ? 'down' : 'up'}"]`) : same).focus();
+  } else if (action === 'column') {
+    updateLayout(switchColumn(layout, id), `${name} moved to the other column`);
+    document.querySelector(`#view-airport section[data-card="${id}"] [data-layout-action="column"]`).focus();
+  } else if (action === 'hide') {
+    updateLayout(setHidden(layout, id, true), `${name} hidden`);
+    $('layout-done').focus();
+  } else if (action === 'show') {
+    updateLayout(setHidden(layout, id, false), `${name} shown`);
+    document.querySelector(`#view-airport section[data-card="${id}"] [data-layout-action="hide"]`).focus();
+  }
 }
 
 function renderAirportView(code, ops) {
@@ -604,6 +757,7 @@ function applyHash() {
   }
   if (routeChanged) {
     diagramPreview = null;
+    editingLayout = false;
     if (state.route.view !== 'dashboard') $('main-content').focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
   }
@@ -787,7 +941,29 @@ function init() {
     const target = e.target.closest('[data-spot]');
     if (target) openSpotterModal(target.dataset.spot);
   };
-  $('view-airport').addEventListener('click', openFromEvent);
+  $('view-airport').addEventListener('click', e => {
+    const layoutBtn = e.target.closest('[data-layout-action]');
+    if (layoutBtn) return handleLayoutAction(layoutBtn);
+    if (e.target.closest('#layout-toggle')) return setEditing(!editingLayout);
+    if (e.target.closest('#layout-done')) {
+      setEditing(false);
+      $('layout-toggle').focus();
+      return;
+    }
+    if (e.target.closest('#layout-reset')) {
+      updateLayout(normaliseDefault(), 'Layout reset');
+      return;
+    }
+    openFromEvent(e);
+  });
+  // Escape leaves layout editing from anywhere on the page (the spot dialog
+  // handles its own Escape).
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && editingLayout && !$('spotter-modal').open && $('layout-toggle')) {
+      setEditing(false);
+      $('layout-toggle').focus();
+    }
+  });
   $('view-airport').addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('g[data-spot]')) {
       e.preventDefault();

@@ -50,6 +50,10 @@ Runway predictions are estimates for planning a spotting trip, not for operation
 * Each spot has an illustrative photo, access notes, tips and a directions link.
 * Each airport page has a "Good to Know" card of tips, such as Heathrow's 15:00 runway swap or London City's weekend closure.
 
+### Customisable airport pages
+* **Edit layout** on an airport page lets you rearrange its cards: drag them by the handle (including between the two columns), or use the ↑ ↓ and ⇄ buttons. Cards can be hidden and brought back, and **Reset layout** restores the default.
+* The layout is saved in your browser and shared by all four airport pages. Heathrow's Alternation card keeps its place and is skipped on the other airports.
+
 ### Simulation & sharing
 * Pick any date and time (UK) to see the planned runways and that day's forecast or historical wind. You can also set the wind by hand.
 * The current view, including simulated time and wind, is kept in the URL. For example, `#/lcy?t=2026-07-04T15:00&wind=090/12`.
@@ -77,10 +81,11 @@ public/                 Everything that is deployed
   js/urlstate.js        Shareable URL state
   js/diagram.js         Runway diagram SVG
   js/geo.js             Coordinate helper
+  js/layout.js          Airport page card order, columns and hidden cards
   js/icons.js           Renders the Lucide icon subset
   js/main.js            UI
   sw.js, manifest.webmanifest
-  vendor/               Self-hosted Leaflet 1.9.4 and a generated Lucide icon subset
+  vendor/               Self-hosted Leaflet 1.9.4, SortableJS 1.15.7 (minified) and a generated Lucide icon subset
 test/                   Unit tests (node:test, no dependencies)
 scripts/build-icons.mjs Regenerates vendor/icons.js from the icons the site references
 ```
