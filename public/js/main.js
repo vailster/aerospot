@@ -8,7 +8,8 @@ import {
 } from './time.js';
 import { sunPosition, sunTimes, lightingFor } from './sun.js';
 import { fetchLiveWeather, fetchHourlyWeather } from './weather.js';
-import { fetchTraffic, inferRunwayUse, toLocalKm } from './traffic.js';
+import { fetchTraffic, inferRunwayUse } from './traffic.js';
+import { diagramSvg, airportSpots } from './diagram.js';
 import { parseHash, buildHash } from './urlstate.js';
 import { icon, renderIcons } from './icons.js';
 
@@ -201,13 +202,17 @@ function buildAirportView(code) {
         <section class="glass-card map-card">
           <div class="map-card-header">
             <h3>${icon('git-commit-horizontal')} Runway Diagram</h3>
-            <div class="legend">
-              <div class="legend-item"><span class="line-dot approach"></span> Arrivals</div>
-              <div class="legend-item"><span class="line-dot departure"></span> Departures</div>
-              <div class="legend-item"><span class="pin-dot"></span> Spotting location</div>
-            </div>
+            <div id="d-preview" class="preview-toggle"></div>
           </div>
-          <div class="airport-map-large" id="d-diagram"></div>
+          <div class="airport-diagram" id="d-diagram"></div>
+          <ul class="legend dg-legend" aria-label="Diagram key">
+            <li class="legend-item"><span class="key-line arrival"></span> Landing</li>
+            <li class="legend-item"><span class="key-line departure"></span> Departing</li>
+            <li class="legend-item"><span class="key-line mixed"></span> Same runway for both</li>
+            <li class="legend-item"><span class="key-line idle"></span> Not in use</li>
+            <li class="legend-item"><span class="key-pin">1</span> Spot (bright = good now, wedge = where you face)</li>
+          </ul>
+          <div class="spot-key" id="d-spot-key"></div>
         </section>
         <section class="glass-card map-card">
           <div class="map-card-header">
@@ -241,13 +246,13 @@ function renderAirportView(code, ops) {
     <p class="desc-text">${esc(reason)}</p>
     ${w.raw ? `<p class="metar"><span class="muted">METAR</span> <code>${esc(w.raw)}</code></p>` : ''}`;
 
-  $('d-spots').innerHTML = SPOTS.filter(s => s.airport === code).map(spot => {
+  $('d-spots').innerHTML = airportSpots(code).map((spot, i) => {
     const active = isSpotActive(spot, ops);
     const light = spotLighting(spot, t);
     return `
       <button type="button" class="spot-list-item glass-card ${active ? 'active-spot' : 'inactive-spot'}" data-spot="${spot.id}">
         <span class="spot-item-header">
-          <span class="spot-item-name">${esc(spot.name)}</span>
+          <span class="spot-item-name"><span class="spot-num ${active ? 'active' : ''}" aria-hidden="true">${i + 1}</span>${esc(spot.name)}</span>
           <span class="spot-status-pill ${active ? 'active' : 'inactive'}">
             ${active ? `${icon('circle-check')} Good now` : `${icon('circle-x')} Not now`}
           </span>
@@ -258,72 +263,52 @@ function renderAirportView(code, ops) {
       </button>`;
   }).join('');
 
-  $('d-diagram').innerHTML = diagramSvg(code, ops);
+  renderDiagram(code, ops);
   updateLeaflet(code, ops);
   renderTraffic(code, ops);
 }
 
-// Schematic runway diagram drawn from real coordinates (north up).
-function diagramSvg(code, ops) {
-  const ap = AIRPORTS[code];
-  const W = 400, H = 180;
-  const origin = ap.position;
-  const spots = SPOTS.filter(s => s.airport === code);
-  const pts = [];
-  ap.runways.forEach(r => Object.values(r.ends).forEach(e => pts.push(toLocalKm(e.threshold, origin))));
-  spots.forEach(s => pts.push(toLocalKm(s.position, origin)));
-  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  const scale = Math.min((W - 90) / Math.max(maxX - minX, 0.5), (H - 70) / Math.max(maxY - minY, 0.5));
-  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-  const P = ll => { const p = toLocalKm(ll, origin); return [W / 2 + (p.x - cx) * scale, H / 2 + 6 - (p.y - cy) * scale]; };
-  const unit = h => [Math.sin(h * Math.PI / 180), -Math.cos(h * Math.PI / 180)];
-  const f = n => n.toFixed(1);
+// ---------------------------------------------------------------- runway diagram
 
-  let paths = '', runways = '', labels = '', pins = '';
-  for (const rw of ap.runways) {
-    const ids = Object.keys(rw.ends);
-    const [a, b] = ids.map(id => P(rw.ends[id].threshold));
-    const arr = ids.some(id => ops.arrivals.includes(id));
-    const dep = ids.some(id => ops.departures.includes(id));
-    const cls = rw.standby ? 'standby' : arr && dep ? 'mixed' : arr ? 'arrival' : dep ? 'departure' : '';
-    runways += `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" class="svg-runway ${cls}"/>`;
+// Heathrow only: preview the other half of the day's alternation ('am' | 'pm' | null).
+let diagramPreview = null;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    ids.forEach((id, i) => {
-      const end = rw.ends[id];
-      const [ux, uy] = unit(end.heading);
-      const th = i === 0 ? a : b;
-      const far = i === 0 ? b : a;
-      labels += `<text x="${f(th[0] - ux * 16)}" y="${f(th[1] - uy * 16 + 3)}" text-anchor="middle" class="svg-runway-label ${rw.standby ? 'standby' : ''}">${id}</text>`;
-      if (ops.arrivals.includes(id)) {
-        paths += `<path d="M ${f(th[0] - ux * 110)} ${f(th[1] - uy * 110)} L ${f(th[0] - ux * 28)} ${f(th[1] - uy * 28)}" class="svg-flight-path approach"/>`;
-      }
-      if (ops.departures.includes(id)) {
-        paths += `<path d="M ${f(far[0] + ux * 28)} ${f(far[1] + uy * 28)} L ${f(far[0] + ux * 110)} ${f(far[1] + uy * 110)}" class="svg-flight-path departure"/>`;
-      }
-    });
+function renderDiagram(code, ops) {
+  let shown = ops;
+  let caption = null;
+  const alt = ops.alternation;
+  const canPreview = code === 'LHR' && ops.status.open && ops.direction === 'westerly' && (alt.period === 'am' || alt.period === 'pm');
+  if (!canPreview) diagramPreview = null;
+
+  if (canPreview && diagramPreview && diagramPreview !== alt.period) {
+    const ymd = londonParts(now()).ymd;
+    const at = londonWallTimeToDate(`${ymd}T${diagramPreview === 'am' ? '10:00' : '16:00'}`);
+    shown = computeAirportOps(code, at, ops.wind);
+    caption = diagramPreview === 'am' ? 'PREVIEW 06:00–15:00' : 'PREVIEW FROM 15:00';
   }
-  spots.forEach((s, i) => {
-    const [x, y] = P(s.position);
-    const active = isSpotActive(s, ops);
-    const ly = i % 2 === 0 ? y + 15 : y - 9;
-    pins += `
-      <g class="spotter-pin-group ${active ? 'active' : 'inactive'}" data-spot="${s.id}" role="button" tabindex="0" aria-label="${esc(s.name)}${active ? ' (good now)' : ''}">
-        <circle cx="${f(x)}" cy="${f(y)}" r="5" class="svg-spotter-pin"/>
-        <text x="${f(x)}" y="${f(ly)}" text-anchor="middle" class="svg-pin-label">${esc(s.name)}</text>
-      </g>`;
-  });
 
-  return `
-    <svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Runway diagram for ${esc(ap.name)}">
-      <rect x="0" y="0" width="${W}" height="${H}" class="svg-bg"/>
-      ${paths}${runways}${labels}${pins}
-      <g transform="translate(${W - 22}, 24)" opacity="0.7" aria-hidden="true">
-        <circle r="10" fill="none" stroke="var(--text-dim)" stroke-width="1" stroke-dasharray="2 2"/>
-        <path d="M 0 -8 L 3 -2 L 0 -4 L -3 -2 Z" fill="var(--color-primary)"/>
-        <text y="-13" text-anchor="middle" class="svg-north">N</text>
-      </g>
-    </svg>`;
+  $('d-preview').innerHTML = canPreview ? `
+    <div class="toggle-container" role="group" aria-label="Show runways for">
+      ${['am', 'pm'].map(p => {
+        const selected = (diagramPreview || alt.period) === p;
+        const label = p === 'am' ? '06:00–15:00' : '15:00–23:30';
+        return `<button type="button" class="toggle-btn ${selected ? 'active' : ''}" aria-pressed="${selected}" data-preview="${p}">${label}${alt.period === p ? ' · now' : ''}</button>`;
+      }).join('')}
+    </div>` : '';
+
+  const svg = diagramSvg(code, shown, { animate: !reducedMotion.matches, preview: caption });
+  const host = $('d-diagram');
+  // Only replace the SVG when it changes, so the plane animation doesn't restart.
+  if (host.dataset.svg !== svg) {
+    host.innerHTML = svg;
+    host.dataset.svg = svg;
+  }
+
+  $('d-spot-key').innerHTML = airportSpots(code).map((spot, i) => {
+    const active = isSpotActive(spot, shown);
+    return `<button type="button" class="spot-chip ${active ? 'active' : ''}" data-spot="${spot.id}"><span class="spot-num ${active ? 'active' : ''}">${i + 1}</span>${esc(spot.name)}</button>`;
+  }).join('');
 }
 
 // ---------------------------------------------------------------- Leaflet map
@@ -347,14 +332,18 @@ function initLeaflet(code) {
   }
   const spots = new Map();
   const bounds = L.latLngBounds(ap.runways.flatMap(r => Object.values(r.ends).map(e => e.threshold)));
-  for (const s of SPOTS.filter(x => x.airport === code)) {
-    const m = L.circleMarker(s.position, { radius: 8, weight: 2, color: '#fbbf24', fillColor: '#fbbf24', fillOpacity: 0.8 })
+  airportSpots(code).forEach((s, i) => {
+    const m = L.marker(s.position, {
+      icon: L.divIcon({ html: `<span class="spot-num map-pin">${i + 1}</span>`, className: 'spot-marker', iconSize: [24, 24], iconAnchor: [12, 12] }),
+      title: s.name,
+      alt: s.name,
+    })
       .addTo(map)
-      .bindTooltip(s.name)
+      .bindTooltip(`${i + 1}. ${esc(s.name)}`)
       .on('click', () => openSpotterModal(s.id));
     spots.set(s.id, m);
     bounds.extend(s.position);
-  }
+  });
   map.fitBounds(bounds.pad(0.25));
   const aircraft = L.layerGroup().addTo(map);
   leaflet = { map, runways, spots, aircraft, code };
@@ -371,7 +360,7 @@ function updateLeaflet(code, ops) {
   }
   for (const s of SPOTS.filter(x => x.airport === code)) {
     const active = isSpotActive(s, ops);
-    leaflet.spots.get(s.id)?.setStyle({ fillOpacity: active ? 0.9 : 0.25, opacity: active ? 1 : 0.5 });
+    leaflet.spots.get(s.id)?.getElement()?.querySelector('.spot-num')?.classList.toggle('active', active);
   }
   leaflet.aircraft.clearLayers();
   const tr = state.traffic;
@@ -631,6 +620,7 @@ function applyHash() {
     state.manualWind = parsed.wind;
   }
   if (routeChanged) {
+    diagramPreview = null;
     stopTraffic();
     state.traffic = null;
     if (state.route.view === 'airport') startTraffic(state.route.code);
@@ -808,6 +798,12 @@ function init() {
 
   // Spot buttons and diagram pins (event delegation).
   const openFromEvent = e => {
+    const preview = e.target.closest('[data-preview]');
+    if (preview) {
+      diagramPreview = preview.dataset.preview;
+      scheduleRender(true);
+      return;
+    }
     const target = e.target.closest('[data-spot]');
     if (target) openSpotterModal(target.dataset.spot);
   };
