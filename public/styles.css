@@ -384,36 +384,9 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 }
 
 /* Spotter Tips Notice */
-.spotting-notice h3 {
-  font-family: var(--font-title);
-  font-size: 1rem;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
 
-.tips-list {
-  list-style: none;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
 
-.tips-list li {
-  position: relative;
-  padding-left: 0.85rem;
-}
 
-.tips-list li::before {
-  content: '•';
-  position: absolute;
-  left: 0;
-  color: var(--color-primary);
-}
 
 /* Center Content & Map */
 .main-content {
@@ -492,120 +465,10 @@ input[type="range"]:disabled::-webkit-slider-thumb {
   fill: #080c14;
 }
 
-.svg-river {
-  fill: none;
-  stroke: #16243a;
-  stroke-width: 10;
-  stroke-linecap: round;
-}
-
-.svg-motorway {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.02);
-  stroke-width: 3;
-  stroke-dasharray: 6,4;
-}
-
-.svg-airport-boundary {
-  fill: rgba(56, 189, 248, 0.03);
-  stroke: rgba(56, 189, 248, 0.15);
-  stroke-width: 1;
-}
-
-.svg-runway {
-  stroke: #2e3b50;
-  stroke-width: 4;
-}
-
-.svg-runway.active,
-.svg-runway.arrival {
-  stroke: var(--color-success);
-  filter: drop-shadow(0 0 2px var(--color-success-glow));
-}
-
-.svg-runway.departure {
-  stroke: var(--color-primary);
-  filter: drop-shadow(0 0 2px var(--color-primary-glow));
-}
-
-.svg-runway.both-westerly {
-  stroke: url(#runway-grad-westerly);
-  filter: drop-shadow(0 0 2px rgba(56, 189, 248, 0.35)) drop-shadow(0 0 2px rgba(16, 185, 129, 0.35));
-}
-
-.svg-runway.both-easterly {
-  stroke: url(#runway-grad-easterly);
-  filter: drop-shadow(0 0 2px rgba(16, 185, 129, 0.35)) drop-shadow(0 0 2px rgba(56, 189, 248, 0.35));
-}
-
-.svg-flight-path {
-  fill: none;
-  stroke-width: 1.5;
-  stroke-dasharray: 6 4;
-  animation: dash 30s linear infinite;
-}
-
-.svg-flight-path.approach {
-  stroke: var(--color-success);
-}
-
-.svg-flight-path.departure {
-  stroke: var(--color-primary);
-}
-
 @keyframes dash {
   to {
     stroke-dashoffset: -1000;
   }
-}
-
-.svg-airport-text {
-  fill: var(--text-muted);
-  font-family: var(--font-title);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-}
-
-.svg-runway-label {
-  fill: var(--text-dim);
-  font-family: var(--font-title);
-  font-size: 8px;
-  font-weight: 600;
-  paint-order: stroke fill;
-  stroke: #080c14;
-  stroke-width: 4px;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.svg-runway-label.standby {
-  fill: #1b283d;
-  font-size: 7px;
-}
-
-.svg-spotter-pin {
-  fill: var(--color-warning);
-  stroke: #05070c;
-  stroke-width: 1.5;
-  cursor: pointer;
-  transition: transform var(--transition-fast), fill var(--transition-fast);
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.svg-spotter-pin:hover {
-  transform: scale(1.3);
-  fill: #fff;
-  filter: drop-shadow(0 0 6px var(--color-warning));
-}
-
-
-
-.svg-wind-vector {
-  stroke: var(--color-primary);
-  stroke-width: 1.5;
-  fill: none;
 }
 
 /* Airports Operational Cards */
@@ -837,29 +700,27 @@ input[type="range"]:disabled::-webkit-slider-thumb {
   text-decoration: underline;
 }
 
-/* Spotter Modal Overlay */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
+/* Spotter Modal (native <dialog>) */
+.modal {
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  padding: 1.5rem;
+  max-width: 100vw;
+  max-height: 100vh;
+  width: 100%;
+  margin: auto;
+}
+
+.modal[open] {
+  display: flex;
+  justify-content: center;
+}
+
+.modal::backdrop {
   background: rgba(5, 7, 12, 0.8);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 1;
-  transition: opacity var(--transition-normal);
-  padding: 1.5rem;
-}
-
-.modal-overlay.hidden {
-  display: none;
-  opacity: 0;
-  pointer-events: none;
 }
 
 .modal-content {
@@ -1268,16 +1129,6 @@ input[type="range"]:disabled::-webkit-slider-thumb {
   gap: 0.4rem;
 }
 
-.airport-map-large {
-  width: 100%;
-  height: 280px;
-  background: rgba(0, 0, 0, 0.35);
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  position: relative;
-  overflow: hidden;
-}
-
 .map-tips {
   display: flex;
   align-items: flex-start;
@@ -1464,10 +1315,6 @@ input[type="range"]:disabled::-webkit-slider-thumb {
     height: 180px;
   }
 
-  .airport-map-large {
-    height: 180px;
-  }
-
   .detail-header {
     flex-direction: column;
     align-items: flex-start;
@@ -1488,27 +1335,6 @@ input[type="range"]:disabled::-webkit-slider-thumb {
     align-self: flex-start;
   }
 
-  /* Scale SVG Map Text on Mobile for better readability */
-  .airport-map svg text,
-  .airport-map-large svg text {
-    font-size: 11px !important;
-  }
-  
-  .airport-map svg text[font-size="10"],
-  .airport-map-large svg text[font-size="10"] {
-    font-size: 13px !important;
-  }
-  
-  .airport-map svg .svg-runway-label,
-  .airport-map-large svg .svg-runway-label {
-    font-size: 14px !important;
-    stroke-width: 5px !important;
-  }
-
-  .airport-map svg .svg-runway-label.standby,
-  .airport-map-large svg .svg-runway-label.standby {
-    font-size: 11px !important;
-  }
 }
 
 /* Extra small devices wind simulator layout */
@@ -1586,6 +1412,669 @@ input[type="range"]:disabled::-webkit-slider-thumb {
   flex-shrink: 0;
 }
 
+/* ------------------------------------------------------------------ */
+/* Additions: accessibility, live data, sun panel, Leaflet map         */
+/* ------------------------------------------------------------------ */
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -3rem;
+  z-index: 200;
+  background: var(--color-primary);
+  color: #05070c;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
 
+.skip-link:focus {
+  top: 1rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.main-content:focus {
+  outline: none;
+}
+
+a.logo-area {
+  color: inherit;
+  text-decoration: none;
+}
+
+.muted {
+  color: var(--text-dim);
+  font-weight: 400;
+}
+
+.small {
+  font-size: 0.7rem;
+}
+
+.status-badge.closed {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-error);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.success-text {
+  color: var(--color-success);
+}
+
+.wind-line,
+.hours-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 0.75rem;
+}
+
+.wind-line svg,
+.hours-line svg,
+.preference-note svg,
+.light-pill svg,
+.spot-status-pill svg,
+.spot-item-config svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.metar {
+  margin-top: 0.75rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.metar code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-main);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.btn-secondary:hover {
+  background: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.btn-secondary svg {
+  width: 16px;
+  height: 16px;
+}
+
+.date-time-simulator,
+.sun-panel {
+  margin-top: 1.75rem;
+}
+
+.sun-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.sun-grid > div {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  padding: 0.5rem 0.65rem;
+}
+
+.sun-grid .span2 {
+  grid-column: span 2;
+}
+
+.sun-grid dt {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.sun-grid dt svg {
+  width: 12px;
+  height: 12px;
+}
+
+.sun-grid dd {
+  font-family: var(--font-title);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Spot list items are buttons */
+button.spot-list-item {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.spot-item-header,
+.spot-item-desc,
+.spot-item-config {
+  display: flex;
+}
+
+.spot-list-item.inactive-spot {
+  opacity: 0.75;
+}
+
+.light-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  align-self: flex-start;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+}
+
+.light-pill.light-front {
+  background: rgba(251, 191, 36, 0.12);
+  color: var(--color-warning);
+}
+
+.light-pill.light-side {
+  background: rgba(251, 191, 36, 0.06);
+  color: #e5c56a;
+}
+
+.light-pill.light-back,
+.light-pill.light-dark,
+.light-pill.light-twilight {
+  color: var(--text-dim);
+}
+
+/* Leaflet map */
+.leaflet-host {
+  height: 380px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  background: #0b1320;
+}
+
+.leaflet-container {
+  font-family: var(--font-body);
+}
+
+.leaflet-tooltip {
+  font-size: 0.75rem;
+}
+
+.ac-marker {
+  background: none;
+  border: none;
+}
+
+.ac-icon {
+  color: #cbd5e1;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+  transition: transform 0.5s linear;
+}
+
+.ac-icon svg {
+  display: block;
+}
+
+.ac-icon.ac-arrival {
+  color: var(--color-success);
+}
+
+.ac-icon.ac-departure {
+  color: var(--color-primary);
+}
+
+.ac-icon.ac-ground {
+  opacity: 0.5;
+}
+
+/* Modal extras */
+.image-note {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  font-size: 0.65rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--text-muted);
+}
+
+.modal-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.modal-content {
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  background: rgba(18, 24, 38, 0.95);
+  border: 1px solid var(--panel-border);
+  color: var(--text-main);
+  padding: 0.6rem 1rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  z-index: 300;
+}
+
+.notfound {
+  max-width: 520px;
+}
+
+.notfound h2 {
+  font-family: var(--font-title);
+  margin-bottom: 0.5rem;
+}
+
+@media (max-width: 768px) {
+  .leaflet-host {
+    height: 300px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* On phones, show the airport content before the controls sidebar. */
+@media (max-width: 768px) {
+  .main-content {
+    order: -1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Runway diagram v2                                                   */
+/* ------------------------------------------------------------------ */
+
+.airport-diagram {
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: #080c14;
+}
+
+.airport-diagram svg {
+  display: block;
+}
+
+.map-card-header {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.preview-toggle .toggle-btn {
+  font-size: 0.7rem;
+  padding: 0.3rem 0.6rem;
+}
+
+.dg-divider {
+  stroke: rgba(255, 255, 255, 0.06);
+}
+
+.diagram-wind-ring {
+  fill: rgba(56, 189, 248, 0.08);
+  stroke: rgba(56, 189, 248, 0.35);
+}
+
+.diagram-wind-arrow {
+  fill: var(--color-primary);
+}
+
+.diagram-head {
+  fill: var(--text-main);
+  font-family: var(--font-title);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.diagram-sub {
+  fill: var(--text-dim);
+  font-family: var(--font-body);
+  font-size: 8.5px;
+}
+
+.dg-north path {
+  fill: var(--text-muted);
+}
+
+.dg-north text {
+  fill: var(--text-dim);
+  font-family: var(--font-title);
+  font-size: 7px;
+  font-weight: 700;
+}
+
+.dg-closed,
+.dg-preview {
+  font-family: var(--font-title);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.dg-closed { fill: var(--color-error); }
+.dg-preview { fill: var(--color-warning); }
+
+/* Runways */
+.dg-runway {
+  stroke-width: 6;
+  stroke-linecap: butt;
+}
+
+.dg-runway.idle { stroke: #2e3b50; }
+.dg-runway.standby { stroke: #1c2838; stroke-width: 3; }
+.dg-runway.arrival { stroke: var(--color-success); }
+.dg-runway.departure { stroke: var(--color-primary); }
+.dg-runway.mixed { stroke: var(--color-success); }
+.dg-runway.mixed-overlay {
+  stroke: var(--color-primary);
+  stroke-dasharray: 7 7;
+}
+
+/* Runway end labels */
+.dg-end {
+  font-family: var(--font-title);
+  font-size: 9px;
+  font-weight: 700;
+  paint-order: stroke fill;
+  stroke: #080c14;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.dg-end.idle { fill: #4b5563; font-weight: 600; }
+.dg-end.arrival { fill: var(--color-success); }
+.dg-end.departure { fill: var(--color-primary); }
+
+/* Flight paths */
+.dg-path {
+  fill: none;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  animation: dash 30s linear infinite;
+}
+
+.dg-path.arrival { stroke: var(--color-success); }
+.dg-path.departure { stroke: var(--color-primary); }
+.dg-head.arrival { fill: var(--color-success); }
+.dg-head.departure { fill: var(--color-primary); }
+
+.dg-path-label {
+  font-family: var(--font-title);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  paint-order: stroke fill;
+  stroke: #080c14;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.dg-path-label.arrival { fill: var(--color-success); }
+.dg-path-label.departure { fill: var(--color-primary); }
+
+.diagram-plane path {
+  stroke: #080c14;
+  stroke-width: 0.8;
+}
+
+.diagram-plane.arrival path { fill: #a7f3d0; }
+.diagram-plane.departure path { fill: #bae6fd; }
+
+/* Spots */
+.dg-spot {
+  cursor: pointer;
+}
+
+.dg-spot:focus {
+  outline: none;
+}
+
+.dg-spot-view {
+  fill: rgba(251, 191, 36, 0.18);
+  stroke: rgba(251, 191, 36, 0.35);
+  stroke-width: 0.8;
+}
+
+.dg-spot-pin {
+  fill: var(--color-warning);
+  stroke: #080c14;
+  stroke-width: 1.5;
+  transition: transform var(--transition-fast);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.dg-spot-num {
+  fill: #080c14;
+  font-family: var(--font-title);
+  font-size: 9px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.dg-spot.inactive .dg-spot-pin { fill: #6b5a24; }
+.dg-spot.inactive .dg-spot-num { fill: #d6c48a; }
+.dg-spot.inactive .dg-spot-view { fill: rgba(251, 191, 36, 0.06); stroke: rgba(251, 191, 36, 0.15); }
+
+.dg-spot:hover .dg-spot-pin,
+.dg-spot:focus-visible .dg-spot-pin {
+  transform: scale(1.25);
+}
+
+.dg-spot:focus-visible .dg-spot-pin {
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+}
+
+/* Key */
+.dg-legend {
+  list-style: none;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-top: 0.9rem;
+}
+
+.key-line {
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.key-line.arrival { background: var(--color-success); }
+.key-line.departure { background: var(--color-primary); }
+.key-line.idle { background: #2e3b50; }
+.key-line.mixed {
+  background: repeating-linear-gradient(90deg, var(--color-success) 0 5px, var(--color-primary) 5px 10px);
+}
+
+.key-pin,
+.spot-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #6b5a24;
+  color: #f3e7c0;
+  font-family: var(--font-title);
+  font-size: 0.65rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.key-pin,
+.spot-num.active {
+  background: var(--color-warning);
+  color: #080c14;
+}
+
+.spot-item-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.spot-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.spot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.65rem 0.3rem 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--panel-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.spot-chip.active {
+  color: var(--text-main);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.spot-chip:hover {
+  background: rgba(251, 191, 36, 0.08);
+}
+
+/* Leaflet numbered spot markers */
+.spot-marker {
+  background: none;
+  border: none;
+}
+
+.spot-num.map-pin {
+  width: 24px;
+  height: 24px;
+  font-size: 0.75rem;
+  border: 2px solid #080c14;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+
+/* Larger diagram text on phones, where the SVG is scaled down. */
+@media (max-width: 600px) {
+  .dg-path-label { font-size: 10px; }
+  .dg-end { font-size: 11px; }
+  .diagram-head { font-size: 13px; }
+  .diagram-sub { font-size: 10px; }
+}
+
+/* "Good to Know" tiles on airport pages (same tile style as the Light panel) */
+.tip-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+}
+
+.tip-tile {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  padding: 0.75rem 0.85rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.tip-tile strong {
+  display: block;
+  font-family: var(--font-title);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-bottom: 0.15rem;
+}
+
+.tip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--color-primary);
+}
+
+.tip-icon svg {
+  width: 16px;
+  height: 16px;
+}
