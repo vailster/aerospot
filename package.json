@@ -1,0 +1,13 @@
+{
+  "name": "aerospot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "serve": "npx --yes http-server@14.1.1 public -p 8080 -c-1",
+    "build:icons": "node scripts/build-icons.mjs"
+  },
+  "devDependencies": {
+    "lucide": "0.577.0"
+  }
+}

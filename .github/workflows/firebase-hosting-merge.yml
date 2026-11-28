@@ -1,31 +1,26 @@
-name: Deploy to Firebase Hosting on Push
+name: Test and deploy to Firebase Hosting
 on:
   push:
     branches:
       - main
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
 
-      - name: Deploy to Firebase Hosting
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AEROSPOT_VAILSTER }}
-        run: |
-          echo "$FIREBASE_SERVICE_ACCOUNT" > service-account.json
-          export GOOGLE_APPLICATION_CREDENTIALS=service-account.json
-          set +e
-          OUTPUT=$(npx firebase-tools deploy --only hosting --project aerospot-vailster 2>&1)
-          EXIT_CODE=$?
-          echo "$OUTPUT"
-          rm -f service-account.json
-          if [ $EXIT_CODE -ne 0 ]; then
-            if echo "$OUTPUT" | grep -q "is the current active version"; then
-              echo "Firebase reported version is already active. Treating as success."
-              exit 0
-            else
-              exit $EXIT_CODE
-            fi
-          fi
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AEROSPOT_VAILSTER }}
+          projectId: aerospot-vailster
+          channelId: live

@@ -528,14 +528,16 @@ input[type="range"]:disabled::-webkit-slider-thumb {
   filter: drop-shadow(0 0 2px var(--color-primary-glow));
 }
 
-.svg-runway.both-westerly {
-  stroke: url(#runway-grad-westerly);
-  filter: drop-shadow(0 0 2px rgba(56, 189, 248, 0.35)) drop-shadow(0 0 2px rgba(16, 185, 129, 0.35));
+.svg-runway.mixed {
+  stroke: var(--color-success);
+  stroke-dasharray: 14 6;
+  filter: drop-shadow(0 0 2px var(--color-success-glow));
 }
 
-.svg-runway.both-easterly {
-  stroke: url(#runway-grad-easterly);
-  filter: drop-shadow(0 0 2px rgba(16, 185, 129, 0.35)) drop-shadow(0 0 2px rgba(56, 189, 248, 0.35));
+.svg-runway.standby {
+  stroke: #162030;
+  stroke-width: 3;
+  opacity: 0.6;
 }
 
 .svg-flight-path {
@@ -837,29 +839,27 @@ input[type="range"]:disabled::-webkit-slider-thumb {
   text-decoration: underline;
 }
 
-/* Spotter Modal Overlay */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
+/* Spotter Modal (native <dialog>) */
+.modal {
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  padding: 1.5rem;
+  max-width: 100vw;
+  max-height: 100vh;
+  width: 100%;
+  margin: auto;
+}
+
+.modal[open] {
+  display: flex;
+  justify-content: center;
+}
+
+.modal::backdrop {
   background: rgba(5, 7, 12, 0.8);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 1;
-  transition: opacity var(--transition-normal);
-  padding: 1.5rem;
-}
-
-.modal-overlay.hidden {
-  display: none;
-  opacity: 0;
-  pointer-events: none;
 }
 
 .modal-content {
@@ -1589,3 +1589,372 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 
 
 
+
+/* ------------------------------------------------------------------ */
+/* Additions: accessibility, live data, sun panel, Leaflet map         */
+/* ------------------------------------------------------------------ */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -3rem;
+  z-index: 200;
+  background: var(--color-primary);
+  color: #05070c;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.main-content:focus {
+  outline: none;
+}
+
+a.logo-area {
+  color: inherit;
+  text-decoration: none;
+}
+
+.muted {
+  color: var(--text-dim);
+  font-weight: 400;
+}
+
+.small {
+  font-size: 0.7rem;
+}
+
+.status-badge.closed {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-error);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.success-text {
+  color: var(--color-success);
+}
+
+.wind-line,
+.hours-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 0.75rem;
+}
+
+.wind-line svg,
+.hours-line svg,
+.preference-note svg,
+.light-pill svg,
+.spot-status-pill svg,
+.spot-item-config svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.metar {
+  margin-top: 0.75rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.metar code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-main);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.btn-secondary:hover {
+  background: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.btn-secondary svg {
+  width: 16px;
+  height: 16px;
+}
+
+.date-time-simulator,
+.sun-panel,
+.spotting-notice {
+  margin-top: 1.75rem;
+}
+
+.sun-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.sun-grid > div {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  padding: 0.5rem 0.65rem;
+}
+
+.sun-grid .span2 {
+  grid-column: span 2;
+}
+
+.sun-grid dt {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.sun-grid dt svg {
+  width: 12px;
+  height: 12px;
+}
+
+.sun-grid dd {
+  font-family: var(--font-title);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Spot list items are buttons */
+button.spot-list-item {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.spot-item-header,
+.spot-item-desc,
+.spot-item-config {
+  display: flex;
+}
+
+.spot-list-item.inactive-spot {
+  opacity: 0.75;
+}
+
+.light-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  align-self: flex-start;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+}
+
+.light-pill.light-front {
+  background: rgba(251, 191, 36, 0.12);
+  color: var(--color-warning);
+}
+
+.light-pill.light-side {
+  background: rgba(251, 191, 36, 0.06);
+  color: #e5c56a;
+}
+
+.light-pill.light-back,
+.light-pill.light-dark,
+.light-pill.light-twilight {
+  color: var(--text-dim);
+}
+
+/* Diagram */
+.svg-pin-label {
+  fill: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 7.5px;
+  font-weight: 600;
+  paint-order: stroke fill;
+  stroke: #080c14;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.svg-north {
+  fill: var(--text-muted);
+  font-family: var(--font-title);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.spotter-pin-group {
+  cursor: pointer;
+}
+
+.spotter-pin-group.inactive {
+  opacity: 0.5;
+}
+
+.spotter-pin-group:focus {
+  outline: none;
+}
+
+.spotter-pin-group:focus-visible .svg-spotter-pin {
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+}
+
+/* Leaflet map */
+.leaflet-host {
+  height: 380px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  background: #0b1320;
+}
+
+.leaflet-container {
+  font-family: var(--font-body);
+}
+
+.leaflet-tooltip {
+  font-size: 0.75rem;
+}
+
+.ac-marker {
+  background: none;
+  border: none;
+}
+
+.ac-icon {
+  color: #cbd5e1;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+  transition: transform 0.5s linear;
+}
+
+.ac-icon svg {
+  display: block;
+}
+
+.ac-icon.ac-arrival {
+  color: var(--color-success);
+}
+
+.ac-icon.ac-departure {
+  color: var(--color-primary);
+}
+
+.ac-icon.ac-ground {
+  opacity: 0.5;
+}
+
+/* Modal extras */
+.image-note {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  font-size: 0.65rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--text-muted);
+}
+
+.modal-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.modal-content {
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  background: rgba(18, 24, 38, 0.95);
+  border: 1px solid var(--panel-border);
+  color: var(--text-main);
+  padding: 0.6rem 1rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  z-index: 300;
+}
+
+.notfound {
+  max-width: 520px;
+}
+
+.notfound h2 {
+  font-family: var(--font-title);
+  margin-bottom: 0.5rem;
+}
+
+@media (max-width: 768px) {
+  .leaflet-host {
+    height: 300px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* On phones, show the airport content before the controls sidebar. */
+@media (max-width: 768px) {
+  .main-content {
+    order: -1;
+  }
+}

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroSpot - London Airport Operations & Plane Spotting Dashboard</title>
+  <meta name="description" content="Active runways, sun lighting and the best plane spotting locations at London Heathrow, Gatwick, London City and Biggin Hill, based on live weather and traffic.">
+  <meta name="theme-color" content="#080c14">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="vendor/leaflet-1.9.4/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/leaflet-1.9.4/leaflet.js" defer></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="app-container">
+
+    <header class="main-header glass-card">
+      <a class="logo-area" href="#/">
+        <i data-lucide="plane-takeoff" class="logo-icon animate-pulse-slow"></i>
+        <div>
+          <h1>AeroSpot</h1>
+          <p class="subtitle">Live Airport Operations & Plane Spotting Guide</p>
+        </div>
+      </a>
+
+      <div class="status-bar">
+        <div id="time-display" class="status-widget">
+          <i data-lucide="clock"></i>
+          <div>
+            <span class="widget-label" id="time-label">London Time</span>
+            <span id="local-time-value" class="widget-val" aria-live="off">--:--:--</span>
+          </div>
+          <button id="btn-reset-time" class="reset-time-btn hidden" type="button" title="Reset to live time" aria-label="Reset to live time">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
+        </div>
+        <div id="weather-status-display" class="status-widget">
+          <i data-lucide="cloud-sun"></i>
+          <div>
+            <span class="widget-label" id="weather-label">Weather</span>
+            <span id="weather-value" class="widget-val">Loading...</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="dashboard-grid">
+
+      <aside class="control-panel glass-card">
+        <section class="wind-simulator" aria-labelledby="wind-heading">
+          <h2 id="wind-heading"><i data-lucide="wind"></i> Wind Conditions</h2>
+          <p class="section-desc" id="wind-desc">Aircraft land and take off into the wind, so the wind decides which runway is in use.</p>
+
+          <div class="mode-selector">
+            <span class="mode-label">Wind Source</span>
+            <div class="toggle-container" role="group" aria-label="Wind source">
+              <button id="btn-mode-auto" class="toggle-btn active" type="button" aria-pressed="true">Live</button>
+              <button id="btn-mode-manual" class="toggle-btn" type="button" aria-pressed="false">Manual</button>
+            </div>
+          </div>
+
+          <div class="wind-dial-container">
+            <div class="compass-dial" id="wind-compass" role="slider" tabindex="0"
+                 aria-label="Wind direction" aria-valuemin="0" aria-valuemax="359" aria-valuenow="240"
+                 aria-describedby="compass-help">
+              <div class="compass-marker N">N</div>
+              <div class="compass-marker E">E</div>
+              <div class="compass-marker S">S</div>
+              <div class="compass-marker W">W</div>
+              <div class="wind-arrow-wrapper" id="wind-arrow-wrapper">
+                <div class="wind-arrow"></div>
+              </div>
+              <div class="compass-center">
+                <span id="wind-direction-deg">--°</span>
+                <span id="wind-direction-cardinal" class="cardinal">--</span>
+              </div>
+            </div>
+          </div>
+          <p id="compass-help" class="sr-only">Drag, or use the arrow keys, to set the wind direction. This switches to manual wind.</p>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="input-wind-direction">Wind Direction (from)</label>
+              <span id="val-wind-direction">--°</span>
+            </div>
+            <input type="range" id="input-wind-direction" min="0" max="359" value="240">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="input-wind-speed">Wind Speed</label>
+              <span id="val-wind-speed">-- kt</span>
+            </div>
+            <input type="range" id="input-wind-speed" min="0" max="45" value="10">
+          </div>
+
+          <div id="wind-warning-message" class="warning-alert hidden" role="status">
+            <i data-lucide="triangle-alert"></i>
+            <span>Strong winds: expect go-arounds and tricky shooting conditions.</span>
+          </div>
+        </section>
+
+        <section class="date-time-simulator" aria-labelledby="time-heading">
+          <h2 id="time-heading"><i data-lucide="calendar-clock"></i> Date & Time</h2>
+          <p class="section-desc">Times are UK local time. Pick a date to see the planned runways and forecast wind.</p>
+          <div class="time-sim-controls">
+            <div class="toggle-container" role="group" aria-label="Time source">
+              <button id="btn-time-live" class="toggle-btn active" type="button" aria-pressed="true">Live</button>
+              <button id="btn-time-sim" class="toggle-btn" type="button" aria-pressed="false">Simulated</button>
+            </div>
+            <label class="sr-only" for="custom-time-input">Simulated date and time (UK)</label>
+            <input type="datetime-local" id="custom-time-input" class="custom-time-input" disabled>
+          </div>
+          <button id="btn-share" class="btn-secondary" type="button">
+            <i data-lucide="link"></i> <span>Copy link to this view</span>
+          </button>
+        </section>
+
+        <section class="sun-panel" aria-labelledby="sun-heading">
+          <h2 id="sun-heading"><i data-lucide="sun"></i> Light <span class="muted" id="sun-airport"></span></h2>
+          <dl class="sun-grid" id="sun-grid"></dl>
+        </section>
+
+        <section class="spotting-notice" aria-labelledby="tips-heading">
+          <h3 id="tips-heading"><i data-lucide="info"></i> Quick Spotter Tips</h3>
+          <ul class="tips-list" id="quick-spotter-tips"></ul>
+        </section>
+      </aside>
+
+      <div class="main-content" id="main-content" tabindex="-1">
+        <div id="view-dashboard" class="page-view">
+          <section class="airports-grid" id="airports-grid" aria-label="Airports"></section>
+        </div>
+
+        <div id="view-airport" class="page-view hidden"></div>
+
+        <div id="view-notfound" class="page-view hidden">
+          <div class="glass-card detail-card notfound">
+            <h2>Page not found</h2>
+            <p class="desc-text">That page doesn't exist. Head back to the dashboard to see all airports.</p>
+            <a href="#/" class="back-link"><i data-lucide="chevron-left"></i> Back to Dashboard</a>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="main-footer glass-card">
+      <p class="api-attribution">
+        Weather: <a href="https://aviationweather.gov/" target="_blank" rel="noopener">aviationweather.gov</a> METARs and
+        <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
+        Traffic: <a href="https://adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> /
+        <a href="https://opensky-network.org/" target="_blank" rel="noopener">OpenSky Network</a>.
+        Maps &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.
+      </p>
+      <p class="api-attribution">Runway predictions are estimates for planning a spotting trip, not for operational use.</p>
+    </footer>
+  </div>
+
+  <dialog id="spotter-modal" class="modal" aria-labelledby="modal-spot-name">
+    <div class="modal-content glass-card">
+      <button class="modal-close-btn" type="button" id="modal-close" aria-label="Close">&times;</button>
+      <div class="modal-body">
+        <div class="modal-image-container">
+          <img id="modal-spot-image" src="" alt="" width="1200" height="805">
+          <span class="image-note" id="modal-image-note"></span>
+          <div class="modal-image-overlay">
+            <h2 id="modal-spot-name">Spot Name</h2>
+            <span id="modal-spot-airport" class="modal-airport-tag">Airport</span>
+          </div>
+        </div>
+        <div class="modal-info-grid">
+          <div class="modal-text-block">
+            <h3><i data-lucide="info"></i> Description</h3>
+            <p id="modal-spot-description"></p>
+            <div class="modal-status" id="modal-spot-status"></div>
+            <a id="modal-directions" class="btn-secondary" target="_blank" rel="noopener">
+              <i data-lucide="navigation"></i> <span>Directions</span>
+            </a>
+          </div>
+          <div class="modal-details-sidebar">
+            <div class="sidebar-item">
+              <span class="sidebar-label">Best Configuration</span>
+              <span id="modal-spot-config" class="sidebar-val"></span>
+            </div>
+            <div class="sidebar-item">
+              <span class="sidebar-label">Getting There</span>
+              <span id="modal-spot-access" class="sidebar-val"></span>
+            </div>
+            <div class="sidebar-item">
+              <span class="sidebar-label">Spotter Tips</span>
+              <span id="modal-spot-tips" class="sidebar-val"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>

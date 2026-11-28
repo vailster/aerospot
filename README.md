@@ -1,54 +1,89 @@
 # AeroSpot ✈️
 
-AeroSpot is a responsive multi-view web application and Operational Simulator designed for aviation enthusiasts and plane spotters tracking operations at major London airports:
+AeroSpot shows plane spotters which runways are likely in use at London's airports, what the light is like, and where to stand. It covers:
+
 * **London Heathrow (LHR)**
 * **London Gatwick (LGW)**
 * **London City (LCY)**
+* **London Biggin Hill (BQH)**
 
-The application combines beautiful modern aesthetics, real-time-like simulations, and detailed maps to help spotters find the best locations and anticipate active runways based on current weather conditions.
+Runway predictions are estimates for planning a spotting trip, not for operational use.
 
 ---
 
 ## ✨ Features
 
-### 1. Client-Side Multi-View Router
-* Hash-based routing (`#/`, `#/lhr`, `#/lgw`, `#/lcy`) allows seamless subpage transitions without page reloads.
-* Persists the global simulation state (custom wind direction/speed and custom date/time overrides) across all views.
+### Runway prediction
+* **Per-airport wind.** Live mode uses each airport's METAR (aviationweather.gov) and falls back to Open-Meteo model data.
+* **Head- and tailwind components** are calculated against each runway's real heading. Heathrow keeps its westerly preference up to a 5 kt tailwind; the other airports land into wind.
+* **Heathrow:**
+  * The westerly alternation swaps runways at 15:00 and the pattern changes each Monday at 06:00.
+  * Easterly operations land on 09L and depart from 09R.
+  * The 23:30–04:30 quiet period and the 04:30–06:00 early-arrivals window are modelled.
+* **Opening hours:**
+  * London City: Mon–Fri 06:30–22:30, Saturday until 12:30, Sunday from 12:30.
+  * Biggin Hill: published weekday and weekend hours.
+  * Gatwick: 24 hours.
+* **UK time everywhere.** All rules use Europe/London time, so the results are the same wherever you are browsing from.
 
-### 2. Interactive Runway & Alternation Simulator
-* **Heathrow (LHR):** Fully implements the 15:00 daytime runway alternation schedule (swapping active landing runways) and Westerly/Easterly preference calculations.
-* **Gatwick (LGW):** Simulates standard operations on the main runway 08R/26L, with dynamic alerts for emergency standby configurations (08L/26R).
-* **London City (LCY):** Displays the steep 5.5° approach requirements and calculates the weekly noise curfew (closure from Saturday 13:00 to Sunday 10:00).
+### Live traffic
+* Shows nearby aircraft on the map, from adsb.lol with OpenSky Network as a fallback.
+* Works out the runway in use from aircraft on final approach and climb-out, and warns when this disagrees with the prediction.
 
-### 3. Smart Date & Time Simulator
-* Centralized toggle allows switching between **Live Time** and **Simulated Time**.
-* Overriding date/time dynamically recalculates alternation cycles, curfew states, and schedules across all views.
+### Light for photography
+* Sunrise, sunset and golden hour for each airport, plus the sun's current position.
+* Each spotting location is rated front-lit, side-lit or backlit, based on which way you face to shoot from that spot.
 
-### 4. High-Quality Spotting Guides & Interactive Maps
-* **Interactive SVG Vector Maps:** Beautiful custom-drawn maps showing landing approaches and take-off trajectories with pulsating animations.
-* **Text Halo Masking:** SVG runway labels feature custom text strokes to prevent crossing flight paths from overlapping text elements.
-* **Spotting Location Database:** Catalog of famous spotting points (such as Myrtle Avenue at LHR, Lowfield Heath Road at LGW, and Royal Docks at LCY) featuring detailed access info, transport tips, and photos.
-* **Dynamic Active/Inactive Pins:** Map pins dynamically dim or illuminate based on whether the spotting point matches the active runway configurations.
+### Spotting locations
+* A runway diagram drawn from real coordinates, and an OpenStreetMap map with every spot.
+* Spots light up when they suit the current runway configuration.
+* Each spot has photos, access notes, tips and a directions link.
 
-### 5. Advanced Responsive Layouts
-* Tablet and mobile optimized grid views stack map panels to the very top, recovering space on smaller viewports.
-* Compact sidebar wind simulator collapses to a clean grid layout on mobile screens, and the interactive compass needle blocks page scroll actions during touch-drag interactions.
+### Simulation & sharing
+* Pick any date and time (UK) to see the planned runways and that day's forecast or historical wind. You can also set the wind by hand.
+* The current view, including simulated time and wind, is kept in the URL. For example, `#/lcy?t=2026-07-04T15:00&wind=090/12`.
+
+### Installable & accessible
+* Installable as an app (PWA) that keeps working on poor signal: the site files and recently viewed map tiles are cached.
+* Keyboard accessible:
+  * The compass is a slider that responds to the arrow keys.
+  * Spot cards and map pins are buttons.
+  * The spot details open in a native dialog that closes with Escape.
+* Honours reduced-motion settings.
 
 ---
 
-## 🛠️ Technology Stack
-* **Markup & UI:** Semantic HTML5, CSS Glassmorphism
-* **Icons:** [Lucide Icons](https://lucide.dev/)
-* **Logic:** Vanilla JavaScript (ES6+), SVG Manipulation
-* **Styling:** Vanilla CSS Custom Properties (Variables) and Responsive CSS Grid/Flexbox layouts.
+## 🛠️ Project structure
+
+```
+public/                 Everything that is deployed
+  index.html, styles.css
+  js/data.js            Airports, runways, hours, spotting locations (edit facts here)
+  js/ops.js             Pure runway / hours / alternation logic
+  js/time.js            Europe/London time helpers
+  js/sun.js             Sun position and sun times
+  js/weather.js         METAR + Open-Meteo fetching
+  js/traffic.js         ADS-B fetching and runway inference
+  js/urlstate.js        Shareable URL state
+  js/main.js            UI
+  sw.js, manifest.webmanifest
+  vendor/               Self-hosted Leaflet 1.9.4 and a generated Lucide icon subset
+test/                   Unit tests (node:test, no dependencies)
+scripts/build-icons.mjs Regenerates vendor/icons.js after adding an icon
+```
+
+No build step and no third-party scripts at runtime. Everything is served from the site itself, under a strict Content Security Policy (`firebase.json`).
+
+Rules marked `VERIFY` in `public/js/data.js` should be checked against the airports' current publications. This includes the Heathrow alternation reference week, which takes one line to flip.
 
 ---
 
-## 🚀 Running Locally
+## 🚀 Running locally
 
-1. Clone or download the repository.
-2. Serve the directory using any static web server. For example, using `npx`:
-   ```bash
-   npx http-server -p 8080 ./
-   ```
-3. Open `http://127.0.0.1:8080` in your web browser.
+```bash
+npm run serve        # http://localhost:8080
+npm test             # unit tests
+npm install && npm run build:icons   # only after adding a new icon
+```
+
+Pushing to `main` runs the tests and then deploys to Firebase Hosting. Each pull request gets a preview URL.

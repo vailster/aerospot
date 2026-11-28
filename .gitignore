@@ -1,2 +1,5 @@
 .DS_Store
 *.log
+node_modules/
+# Firebase CLI deploy cache: local state, must not be committed.
+.firebase/
