@@ -190,6 +190,16 @@ function buildAirportView(code) {
           <div id="d-wind"></div>
         </section>
         <section class="glass-card detail-card">
+          <h3>${icon('lightbulb')} Good to Know</h3>
+          <ul class="tip-grid">
+            ${ap.tips.map(t => `
+              <li class="tip-tile">
+                <span class="tip-icon">${icon(t.icon)}</span>
+                <span><strong>${esc(t.title)}</strong>${esc(t.text)}</span>
+              </li>`).join('')}
+          </ul>
+        </section>
+        <section class="glass-card detail-card">
           <h3>${icon('radar')} Live Traffic</h3>
           <div id="d-traffic" aria-live="polite"></div>
         </section>
@@ -524,12 +534,6 @@ function renderSunPanel() {
     <div class="span2"><dt>Sun now</dt><dd>${pos.elevation < 0 ? 'Below the horizon' : `${Math.round(pos.azimuth)}° (${cardinal(pos.azimuth)}), ${Math.round(pos.elevation)}° high`}</dd></div>`;
 }
 
-function renderTips() {
-  const codes = state.route.view === 'airport' ? [state.route.code] : AIRPORT_ORDER;
-  $('quick-spotter-tips').innerHTML = codes.flatMap(code =>
-    AIRPORTS[code].tips.map(t => `<li><strong>${code}:</strong> ${esc(t)}</li>`)).join('');
-}
-
 function setPressed(id, on) {
   const el = $(id);
   el.classList.toggle('active', on);
@@ -583,7 +587,6 @@ function render() {
       $('view-notfound').classList.remove('hidden');
       document.title = 'Not found · AeroSpot';
     }
-    renderTips();
   }
 
   if (state.route.view === 'dashboard') renderDashboard(opsAll);

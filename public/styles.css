@@ -384,36 +384,9 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 }
 
 /* Spotter Tips Notice */
-.spotting-notice h3 {
-  font-family: var(--font-title);
-  font-size: 1rem;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
 
-.tips-list {
-  list-style: none;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
 
-.tips-list li {
-  position: relative;
-  padding-left: 0.85rem;
-}
 
-.tips-list li::before {
-  content: '•';
-  position: absolute;
-  left: 0;
-  color: var(--color-primary);
-}
 
 /* Center Content & Map */
 .main-content {
@@ -1568,8 +1541,7 @@ a.logo-area {
 }
 
 .date-time-simulator,
-.sun-panel,
-.spotting-notice {
+.sun-panel {
   margin-top: 1.75rem;
 }
 
@@ -2059,4 +2031,50 @@ button.spot-list-item {
   .dg-end { font-size: 11px; }
   .diagram-head { font-size: 13px; }
   .diagram-sub { font-size: 10px; }
+}
+
+/* "Good to Know" tiles on airport pages (same tile style as the Light panel) */
+.tip-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+}
+
+.tip-tile {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  padding: 0.75rem 0.85rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.tip-tile strong {
+  display: block;
+  font-family: var(--font-title);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-bottom: 0.15rem;
+}
+
+.tip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--color-primary);
+}
+
+.tip-icon svg {
+  width: 16px;
+  height: 16px;
 }

@@ -1,5 +1,5 @@
 // Generates public/vendor/icons.js containing only the Lucide icons the site uses.
-// Run after adding a new data-lucide="..." / icon('...') reference:  npm run build:icons
+// Run after adding a new data-lucide="...", icon('...') or icon: '...' reference:  npm run build:icons
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { icons } from 'lucide';
@@ -11,6 +11,7 @@ for (const f of files) {
   const src = readFileSync(join(root, f), 'utf8');
   for (const m of src.matchAll(/data-lucide="([a-z0-9-]+)"/g)) names.add(m[1]);
   for (const m of src.matchAll(/icon\('([a-z0-9-]+)'/g)) names.add(m[1]);
+  for (const m of src.matchAll(/icon: '([a-z0-9-]+)'/g)) names.add(m[1]);
 }
 
 const pascal = n => n.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());

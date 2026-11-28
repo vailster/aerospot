@@ -35,8 +35,8 @@ export const AIRPORTS = {
       },
     ],
     tips: [
-      'Runways alternate at 15:00 during westerly operations to give residents predictable respite.',
-      'During easterly operations arrivals normally use 09L and departures 09R.',
+      { icon: 'repeat', title: '15:00 runway swap', text: 'In westerly operations, landings move to the other runway at 15:00. Plan which side of the airport to be on.' },
+      { icon: 'arrow-right-left', title: 'Easterly days', text: 'Arrivals normally use 09L and departures 09R, so the western (T5) end is the place to be.' },
     ],
   },
   LGW: {
@@ -64,8 +64,8 @@ export const AIRPORTS = {
       },
     ],
     tips: [
-      'Westerly operations (26L) are in use roughly 70% of the year.',
-      'The northern runway (08L/26R) is a standby runway, used when the main runway is closed.',
+      { icon: 'wind', title: 'Mostly westerly', text: 'Runway 26L is in use roughly 70% of the year.' },
+      { icon: 'circle-pause', title: 'Standby runway', text: 'The northern runway (08L/26R) is only used when the main runway is closed.' },
     ],
   },
   LCY: {
@@ -86,8 +86,8 @@ export const AIRPORTS = {
       },
     ],
     tips: [
-      'Steep 5.5° approach: aircraft descend sharply over the Royal Docks.',
-      'No flights from Saturday 12:30 until Sunday 12:30.',
+      { icon: 'trending-down', title: 'Steep 5.5° approach', text: 'Aircraft descend sharply over the Royal Docks, which makes for dramatic angles.' },
+      { icon: 'calendar-x', title: 'Weekend closure', text: 'No flights from Saturday 12:30 until Sunday 12:30.' },
     ],
   },
   BQH: {
@@ -108,8 +108,8 @@ export const AIRPORTS = {
       },
     ],
     tips: [
-      'Mostly business jets, plus historic aircraft from the Heritage Hangar.',
-      'The Lookout café on Maitland View overlooks the runway and aprons.',
+      { icon: 'briefcase', title: 'Business jets', text: 'Mostly business aviation, plus historic aircraft from the Heritage Hangar.' },
+      { icon: 'coffee', title: 'The Lookout café', text: 'On Maitland View, overlooking the runway and aprons.' },
     ],
   },
 };
