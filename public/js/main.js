@@ -2,13 +2,12 @@
 // All operational decisions come from ops.js; this file only displays them.
 
 import { AIRPORTS, AIRPORT_ORDER, SPOTS } from './data.js';
-import { computeAirportOps, applyObserved, isSpotActive, cardinal, norm360 } from './ops.js';
+import { computeAirportOps, isSpotActive, cardinal, norm360 } from './ops.js';
 import {
   londonParts, londonWallTimeToDate, dateToLondonInput, formatLondonClock, formatLondonDate,
 } from './time.js';
 import { sunPosition, sunTimes, lightingFor, lightingTimeline } from './sun.js';
 import { fetchLiveWeather, fetchHourlyWeather } from './weather.js';
-import { fetchTraffic, inferRunwayUse, aircraftNear } from './traffic.js';
 import { diagramSvg, airportSpots } from './diagram.js';
 import { parseHash, buildHash } from './urlstate.js';
 import { icon, renderIcons } from './icons.js';
@@ -16,7 +15,6 @@ import { icon, renderIcons } from './icons.js';
 // Sun times differ by only a couple of minutes across the four airports.
 const LONDON_CENTRE = [51.5074, -0.1278];
 const DEFAULT_WIND = { direction: 240, speed: 10, source: 'Default (weather unavailable)', description: '' };
-const TRAFFIC_INTERVAL_MS = 20000;
 const WEATHER_INTERVAL_MS = 5 * 60000;
 
 // ---------------------------------------------------------------- state
@@ -29,7 +27,6 @@ const state = {
   manualWind: { direction: 240, speed: 10 },
   weather: {},               // live: { [code]: wind }
   weatherStatus: 'loading',  // 'loading' | 'ok' | 'error'
-  traffic: null,             // { status, source, aircraft (all London), updated, error }
 };
 const hourlyCache = new Map(); // ymd -> { [code]: { [hour]: wind } }
 
@@ -54,12 +51,7 @@ function windFor(code) {
 function allOps() {
   const t = now();
   const out = {};
-  const tr = state.traffic;
-  const live = state.timeMode === 'live' && tr?.status === 'ok';
-  for (const code of AIRPORT_ORDER) {
-    const predicted = computeAirportOps(code, t, windFor(code));
-    out[code] = live ? applyObserved(code, predicted, inferRunwayUse(code, aircraftNear(code, tr.aircraft))) : predicted;
-  }
+  for (const code of AIRPORT_ORDER) out[code] = computeAirportOps(code, t, windFor(code));
   return out;
 }
 
@@ -98,17 +90,20 @@ function runwayRows(ops) {
   return `<div class="runways-status">${html}</div>`;
 }
 
-// Where the runway information comes from: live traffic or the wind-based prediction.
-function sourceLine(ops) {
-  const n = ops.traffic?.arrivals?.[ops.arrivals[0]];
-  if (ops.observed) {
-    const was = ops.predicted.arrivals.length ? ` Wind-based prediction was ${ops.predicted.arrivals.join(', ')}.` : '';
-    return `<p class="source-line observed">${icon('radar')} <span><strong>Seen in live traffic:</strong> ${n} aircraft landing on ${esc(ops.arrivals[0])}.${esc(was)}</span></p>`;
-  }
-  if (ops.confirmed) {
-    return `<p class="source-line confirmed">${icon('circle-check')} <span>Confirmed by live traffic (${n} aircraft landing on ${esc(ops.arrivals[0])}).</span></p>`;
-  }
-  return '';
+// Live aircraft are on Flightradar24; this site predicts from the wind and schedules.
+function fr24Url(code) {
+  const [lat, lon] = AIRPORTS[code].position;
+  return `https://www.flightradar24.com/${lat.toFixed(2)},${lon.toFixed(2)}/12`;
+}
+
+function fr24Button(code) {
+  return `
+    <div class="live-check">
+      <p class="desc-text">These runways are predicted from the wind and published schedules. Air traffic control also weighs things like a wet runway, gusts and the forecast, so check the live picture before you set off.</p>
+      <a class="btn-secondary fr24-btn" href="${fr24Url(code)}" target="_blank" rel="noopener">
+        ${icon('radar')} <span>Watch live on Flightradar24</span> ${icon('external-link')}
+      </a>
+    </div>`;
 }
 
 function windLine(ops) {
@@ -172,7 +167,6 @@ function renderDashboard(opsAll) {
           ${badgeHtml(ops)}
         </div>
         ${runwayRows(ops)}
-        ${sourceLine(ops)}
         ${windLine(ops)}
         <p class="hours-line ${ops.status.open ? '' : 'warning-text'}">${icon('clock')} <span>${esc(ops.status.label)}</span></p>
         ${extra}
@@ -185,7 +179,7 @@ function renderDashboard(opsAll) {
 
 // ---------------------------------------------------------------- airport view
 
-let leaflet = null; // { map, runways: Map, spots: Map, aircraft: LayerGroup, code }
+let leaflet = null; // { map, runways: Map, spots: Map, code }
 
 function buildAirportView(code) {
   const ap = AIRPORTS[code];
@@ -204,6 +198,7 @@ function buildAirportView(code) {
           <h3>${icon('plane-takeoff')} Active Runways</h3>
           <div id="d-runways"></div>
           <p class="hours-line" id="d-status"></p>
+          ${fr24Button(code)}
         </section>
         ${code === 'LHR' ? `<section class="glass-card detail-card"><h3>${icon('calendar')} Alternation & Respite</h3><div id="d-alternation"></div></section>` : ''}
         <section class="glass-card detail-card">
@@ -219,10 +214,6 @@ function buildAirportView(code) {
                 <span><strong>${esc(t.title)}</strong>${esc(t.text)}</span>
               </li>`).join('')}
           </ul>
-        </section>
-        <section class="glass-card detail-card">
-          <h3>${icon('radar')} Live Traffic</h3>
-          <div id="d-traffic" aria-live="polite"></div>
         </section>
         <section class="glass-card detail-card">
           <h3>${icon('sun')} Light at the Spots</h3>
@@ -251,9 +242,9 @@ function buildAirportView(code) {
         </section>
         <section class="glass-card map-card">
           <div class="map-card-header">
-            <h3>${icon('map')} Map & Live Aircraft</h3>
+            <h3>${icon('map')} Map</h3>
           </div>
-          <div class="leaflet-host" id="d-map" role="region" aria-label="Map of ${esc(ap.name)} with spotting locations and live aircraft"></div>
+          <div class="leaflet-host" id="d-map" role="region" aria-label="Map of ${esc(ap.name)} with spotting locations"></div>
           <div class="map-tips">${icon('info')}<span>Select a pin for photos, directions and lighting. Bright pins suit the current runway configuration.</span></div>
         </section>
       </div>
@@ -264,7 +255,7 @@ function buildAirportView(code) {
 function renderAirportView(code, ops) {
   const t = now();
   $('d-badge').innerHTML = badgeHtml(ops);
-  $('d-runways').innerHTML = runwayRows(ops) + sourceLine(ops);
+  $('d-runways').innerHTML = runwayRows(ops);
   $('d-status').className = `hours-line ${ops.status.open ? '' : 'warning-text'}`;
   $('d-status').innerHTML = `${icon('clock')} <span>${esc(ops.status.label)}</span>`;
   if ($('d-alternation')) $('d-alternation').innerHTML = alternationHtml(ops);
@@ -276,13 +267,9 @@ function renderAirportView(code, ops) {
     'into-wind': 'Aircraft are landing into the wind.',
     tailwind: `The tailwind on the preferred runway (${Math.round(ops.choice.tailwindOnPreferred)} kt) is too strong, so operations switched direction.`,
   }[ops.choice.reason];
-  const explanation = ops.observed
-    ? `On wind alone ${ops.predicted.direction} operations would be expected (${reason.charAt(0).toLowerCase()}${reason.slice(1, -1)}), but aircraft are landing on ${ops.arrivals[0]}. Air traffic control also weighs things the wind can't show, such as a wet runway, gusts and the forecast.`
-    : reason;
   $('d-wind').innerHTML = `
     ${windLine(ops)}
-    <p class="desc-text">${esc(explanation)}</p>
-    ${w.raw ? `<p class="metar"><span class="muted">METAR</span> <code>${esc(w.raw)}</code></p>` : ''}`;
+    <p class="desc-text">${esc(reason)}</p>`;
 
   $('d-spots').innerHTML = airportSpots(code).map((spot, i) => {
     const active = isSpotActive(spot, ops);
@@ -304,7 +291,6 @@ function renderAirportView(code, ops) {
   renderDiagram(code, ops);
   renderLight(code);
   updateLeaflet(code, ops);
-  renderTraffic(code, ops);
 }
 
 // ---------------------------------------------------------------- runway diagram
@@ -384,8 +370,7 @@ function initLeaflet(code) {
     bounds.extend(s.position);
   });
   map.fitBounds(bounds.pad(0.25));
-  const aircraft = L.layerGroup().addTo(map);
-  leaflet = { map, runways, spots, aircraft, code };
+  leaflet = { map, runways, spots, code };
 }
 
 function updateLeaflet(code, ops) {
@@ -401,90 +386,6 @@ function updateLeaflet(code, ops) {
     const active = isSpotActive(s, ops);
     leaflet.spots.get(s.id)?.getElement()?.querySelector('.spot-num')?.classList.toggle('active', active);
   }
-  leaflet.aircraft.clearLayers();
-  const tr = state.traffic;
-  if (tr?.status !== 'ok' || state.timeMode !== 'live' || !ops.traffic) return;
-  for (const ac of aircraftNear(code, tr.aircraft)) {
-    const match = ops.traffic.matched.get(ac.id);
-    const html = `<div class="ac-icon ${match ? `ac-${match.use}` : ''} ${ac.onGround ? 'ac-ground' : ''}" style="transform: rotate(${Math.round(ac.track || 0)}deg)">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2 L13.5 9 L21 13 L21 15 L13.5 12.5 L13 18 L15.5 20 L15.5 21.5 L12 20.5 L8.5 21.5 L8.5 20 L11 18 L10.5 12.5 L3 15 L3 13 L10.5 9 Z" fill="currentColor"/></svg></div>`;
-    const tip = [ac.callsign, ac.type, ac.onGround ? 'on ground' : ac.altFt != null ? `${ac.altFt.toLocaleString('en-GB')} ft` : '', ac.speedKt != null ? `${ac.speedKt} kt` : '', match ? `${match.use} ${match.runway}` : '']
-      .filter(Boolean).map(esc).join(' · ');
-    window.L.marker([ac.lat, ac.lon], {
-      icon: window.L.divIcon({ html, className: 'ac-marker', iconSize: [22, 22], iconAnchor: [11, 11] }),
-      keyboard: false,
-    }).bindTooltip(tip).addTo(leaflet.aircraft);
-  }
-}
-
-// ---------------------------------------------------------------- live traffic
-
-let trafficTimer = null;
-let trafficController = null;
-
-function stopTraffic() {
-  clearInterval(trafficTimer);
-  trafficTimer = null;
-  trafficController?.abort();
-  trafficController = null;
-}
-
-// One poll covers every airport (the /api/traffic proxy returns all of London).
-function startTraffic() {
-  stopTraffic();
-  if (state.timeMode !== 'live' || document.hidden) return;
-  const poll = async () => {
-    trafficController?.abort();
-    const ctrl = new AbortController();
-    trafficController = ctrl;
-    if (!state.traffic) state.traffic = { status: 'loading' };
-    try {
-      const { source, aircraft } = await fetchTraffic({ signal: ctrl.signal });
-      if (ctrl.signal.aborted) return;
-      state.traffic = { status: 'ok', source, aircraft, updated: new Date() };
-    } catch (err) {
-      if (ctrl.signal.aborted) return;
-      state.traffic = { status: 'error', error: err.message };
-    }
-    scheduleRender(true);
-  };
-  poll();
-  trafficTimer = setInterval(poll, TRAFFIC_INTERVAL_MS);
-}
-
-function renderTraffic(code, ops) {
-  const el = $('d-traffic');
-  if (!el) return;
-  const tr = state.traffic;
-  if (state.timeMode !== 'live') {
-    el.innerHTML = '<p class="desc-text">Live traffic is shown in live time only. The runways above are the wind-based prediction.</p>';
-    return;
-  }
-  if (!tr || tr.status === 'loading') {
-    el.innerHTML = '<p class="desc-text">Loading aircraft near the airport…</p>';
-    return;
-  }
-  if (tr.status === 'error') {
-    el.innerHTML = `<p class="desc-text">Live traffic is unavailable right now, so the runways above are the wind-based prediction. <span class="muted">(${esc(tr.error)})</span></p>`;
-    return;
-  }
-  const inf = ops.traffic;
-  const near = aircraftNear(code, tr.aircraft);
-  const airborne = near.filter(a => !a.onGround).length;
-  let verdict;
-  if (!inf || (!inf.bestArrival && !inf.bestDeparture)) {
-    verdict = '<p class="desc-text">No aircraft on approach or climb-out right now, so the runways above are the wind-based prediction.</p>';
-  } else {
-    const parts = [];
-    if (inf.bestArrival) parts.push(`landing on <strong>${esc(inf.bestArrival)}</strong> (${inf.arrivals[inf.bestArrival]})`);
-    if (inf.bestDeparture) parts.push(`departing from <strong>${esc(inf.bestDeparture)}</strong> (${inf.departures[inf.bestDeparture]})`);
-    let note = '';
-    if (ops.observed) note = `<div class="preference-note observed-text">${icon('radar')} <span>This differs from the wind-based prediction (${esc(ops.predicted.arrivals.join(', ') || 'none')}), so the page shows what the aircraft are doing.</span></div>`;
-    else if (ops.confirmed) note = `<div class="preference-note success-text">${icon('circle-check')} <span>Matches the wind-based prediction.</span></div>`;
-    else note = '<p class="muted small">Two or more aircraft on approach are needed before the page switches to the observed runway.</p>';
-    verdict = `<p class="desc-text">Aircraft seen ${parts.join(' and ')}.</p>${note}`;
-  }
-  el.innerHTML = `${verdict}<p class="muted small">${airborne} airborne aircraft within 25 nm · ${esc(tr.source)} · updated ${formatLondonClock(tr.updated)}</p>`;
 }
 
 // ---------------------------------------------------------------- light at the spots
@@ -642,7 +543,6 @@ function render() {
     AIRPORT_ORDER.map(c => [opsAll[c].arrivals, opsAll[c].departures, opsAll[c].status.phase, opsAll[c].status.label,
       opsAll[c].alternation?.period, opsAll[c].alternation?.weekCommencing, opsAll[c].wind]),
     Math.floor(t.getTime() / 300000), // sun/lighting refresh every 5 minutes
-    state.traffic?.updated?.getTime(), state.traffic?.status,
   ]);
   if (signature === lastSignature) return;
   lastSignature = signature;
@@ -695,7 +595,6 @@ function applyHash() {
     if (state.timeMode !== 'sim' || d.getTime() !== state.simTime?.getTime()) {
       state.timeMode = 'sim';
       state.simTime = d;
-      stopTraffic();
       refreshWeather();
     }
   }
@@ -774,11 +673,9 @@ function setTimeMode(mode) {
   if (mode === 'sim') {
     state.simTime = state.simTime || new Date(Math.floor(Date.now() / 60000) * 60000);
     state.timeMode = 'sim';
-    stopTraffic();
   } else {
     state.timeMode = 'live';
     state.simTime = null;
-    startTraffic();
   }
   refreshWeather();
   scheduleRender(true);
@@ -789,7 +686,6 @@ function setSimTime(value) {
   if (!d) return;
   state.timeMode = 'sim';
   state.simTime = d;
-  stopTraffic();
   refreshWeather();
   scheduleRender(true);
 }
@@ -906,16 +802,12 @@ function init() {
   window.addEventListener('hashchange', applyHash);
   document.addEventListener('visibilitychange', () => {
     // Nothing is fetched while the page isn't visible; catch up on return.
-    if (document.hidden) stopTraffic();
-    else if (state.timeMode === 'live') {
-      startTraffic();
-      if (state.windMode === 'auto' && Date.now() - lastLiveWeather >= WEATHER_INTERVAL_MS) refreshWeather();
-    }
+    if (!document.hidden && state.timeMode === 'live' && state.windMode === 'auto' &&
+        Date.now() - lastLiveWeather >= WEATHER_INTERVAL_MS) refreshWeather();
   });
 
   applyHash();
   refreshWeather();
-  startTraffic();
   setInterval(() => {
     if (state.timeMode === 'live') { renderClock(); scheduleRender(); }
   }, 1000);

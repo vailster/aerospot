@@ -385,9 +385,6 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 
 /* Spotter Tips Notice */
 
-
-
-
 /* Center Content & Map */
 .main-content {
   display: flex;
@@ -1500,18 +1497,6 @@ a.logo-area {
   margin-top: 1px;
 }
 
-.metar {
-  margin-top: 0.75rem;
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  word-break: break-word;
-}
-
-.metar code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--text-main);
-}
-
 .btn-secondary {
   display: inline-flex;
   align-items: center;
@@ -1645,33 +1630,6 @@ button.spot-list-item {
 
 .leaflet-tooltip {
   font-size: 0.75rem;
-}
-
-.ac-marker {
-  background: none;
-  border: none;
-}
-
-.ac-icon {
-  color: #cbd5e1;
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
-  transition: transform 0.5s linear;
-}
-
-.ac-icon svg {
-  display: block;
-}
-
-.ac-icon.ac-arrival {
-  color: var(--color-success);
-}
-
-.ac-icon.ac-departure {
-  color: var(--color-primary);
-}
-
-.ac-icon.ac-ground {
-  opacity: 0.5;
 }
 
 /* Modal extras */
@@ -2079,34 +2037,6 @@ button.spot-list-item {
   height: 16px;
 }
 
-/* Where runway info comes from (live traffic vs prediction) */
-.source-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.4rem;
-  font-size: 0.76rem;
-  margin-top: 0.75rem;
-  padding: 0.5rem 0.65rem;
-  border-radius: 8px;
-}
-
-.source-line svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.source-line.observed {
-  background: rgba(251, 191, 36, 0.08);
-  color: #f5d77a;
-}
-
-.source-line.confirmed {
-  background: rgba(16, 185, 129, 0.08);
-  color: var(--color-success);
-}
-
 /* Light at the spots */
 .lt-summary {
   font-size: 0.78rem;
@@ -2211,6 +2141,24 @@ button.spot-list-item {
   background: #fff;
 }
 
-.observed-text {
-  color: #f5d77a;
+
+/* Live check: link out to Flightradar24 */
+.live-check {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.live-check .desc-text {
+  font-size: 0.76rem;
+}
+
+.fr24-btn {
+  margin-top: 0.75rem;
+}
+
+.fr24-btn svg:last-child {
+  width: 13px;
+  height: 13px;
+  opacity: 0.7;
 }

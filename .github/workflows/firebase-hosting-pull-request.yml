@@ -14,7 +14,6 @@ jobs:
           node-version: 22
       - run: npm test
 
-  # Previews deploy the site only; they use the live /api function.
   preview:
     needs: test
     # Forks don't get the deploy secret.

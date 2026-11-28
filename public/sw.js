@@ -1,8 +1,7 @@
 // Service worker: offline app shell.
 // Same-origin files: stale-while-revalidate (instant load, refreshed in the background).
 // Map tiles: cache-first with a size cap, so recently viewed areas work with poor signal.
-// Weather and traffic APIs, including the site's own /api proxy: always network
-// (never show stale live data as current).
+// Weather API: always network (never show stale weather as current).
 
 const VERSION = 'v3';
 const SHELL = `aerospot-shell-${VERSION}`;
@@ -12,7 +11,7 @@ const MAX_TILES = 400;
 const SHELL_FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/main.js', 'js/data.js', 'js/ops.js', 'js/time.js', 'js/sun.js', 'js/weather.js',
-  'js/traffic.js', 'js/urlstate.js', 'js/icons.js', 'vendor/icons.js',
+  'js/geo.js', 'js/urlstate.js', 'js/icons.js', 'vendor/icons.js',
   'vendor/leaflet-1.9.4/leaflet.js', 'vendor/leaflet-1.9.4/leaflet.css',
   'icons/icon.svg', 'icons/icon-192.png',
   'img/myrtle_avenue.webp', 'img/gatwick_field.webp', 'img/royal_docks.webp', 'img/biggin_hill.webp',
@@ -41,7 +40,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  if (url.origin === self.location.origin && !url.pathname.startsWith('/api/')) {
+  if (url.origin === self.location.origin) {
     event.respondWith(caches.open(SHELL).then(async cache => {
       const cached = await cache.match(req, { ignoreSearch: true });
       const network = fetch(req).then(res => {

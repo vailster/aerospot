@@ -6,7 +6,7 @@
 // before being relied on.
 
 // Runway ends. `heading` is the TRUE heading an aircraft flies when using that end
-// (used for wind components and live-traffic matching). `threshold` is the landing
+// (used for wind components). `threshold` is the landing
 // threshold position [lat, lon].
 export const AIRPORTS = {
   LHR: {
