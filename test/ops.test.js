@@ -99,3 +99,39 @@ test('Spot matching uses explicit runway lists', () => {
   assert.ok(isSpotActive(spot('bqh_leaves_green'), west));
   assert.ok(!isSpotActive(spot('bqh_leaves_green'), east));
 });
+
+test('live traffic overrides the prediction when clear', async () => {
+  const { applyObserved } = await import('../public/js/ops.js');
+  const predicted = computeAirportOps('LHR', at('2026-11-28T16:00'), wind(160, 12));
+  assert.equal(predicted.direction, 'westerly');
+  const inf = { arrivals: { '09L': 3 }, departures: { '09R': 1 }, bestArrival: '09L', bestDeparture: '09R' };
+  const seen = applyObserved('LHR', predicted, inf);
+  assert.equal(seen.observed, true);
+  assert.equal(seen.direction, 'easterly');
+  assert.deepEqual(seen.arrivals, ['09L']);
+  assert.deepEqual(seen.departures, ['09R']);
+  assert.deepEqual(seen.predicted.arrivals, predicted.arrivals);
+  assert.ok(isSpotActive(spot('t5_mound'), seen));
+});
+
+test('live traffic needs two arrivals, and confirms a matching prediction', async () => {
+  const { applyObserved } = await import('../public/js/ops.js');
+  const predicted = computeAirportOps('LGW', at('2026-11-28T16:00'), wind(170, 10));
+  const one = applyObserved('LGW', predicted, { arrivals: { '08R': 1 }, departures: {}, bestArrival: '08R' });
+  assert.equal(one.observed, undefined);
+  assert.deepEqual(one.arrivals, ['26L']);
+  const two = applyObserved('LGW', predicted, { arrivals: { '08R': 2 }, departures: {}, bestArrival: '08R' });
+  assert.deepEqual(two.arrivals, ['08R']);
+  assert.deepEqual(two.departures, ['08R']);
+  assert.equal(two.standby, '08L');
+  const same = applyObserved('LGW', predicted, { arrivals: { '26L': 4 }, departures: {}, bestArrival: '26L' });
+  assert.equal(same.confirmed, true);
+  assert.equal(same.observed, undefined);
+});
+
+test('closed airports ignore traffic', async () => {
+  const { applyObserved } = await import('../public/js/ops.js');
+  const closed = computeAirportOps('LCY', at('2026-01-10T15:00'), wind(240, 10));
+  const r = applyObserved('LCY', closed, { arrivals: { '27': 3 }, departures: {}, bestArrival: '27' });
+  assert.deepEqual(r.arrivals, []);
+});

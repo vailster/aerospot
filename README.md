@@ -14,7 +14,7 @@ Runway predictions are estimates for planning a spotting trip, not for operation
 ## ✨ Features
 
 ### Runway prediction
-* **Per-airport wind.** Live mode uses each airport's METAR (aviationweather.gov) and falls back to Open-Meteo model data.
+* **Per-airport wind.** Live mode uses each airport's METAR (aviationweather.gov, through the site's `/api` proxy) and falls back to Open-Meteo model data.
 * **Head- and tailwind components** are calculated against each runway's real heading. Heathrow keeps its westerly preference up to a 5 kt tailwind; the other airports land into wind.
 * **Heathrow:**
   * The westerly alternation swaps runways at 15:00 and the pattern changes each Monday at 06:00.
@@ -27,12 +27,15 @@ Runway predictions are estimates for planning a spotting trip, not for operation
 * **UK time everywhere.** All rules use Europe/London time, so the results are the same wherever you are browsing from.
 
 ### Live traffic
-* Shows nearby aircraft on the map, from adsb.lol with OpenSky Network as a fallback.
-* Works out the runway in use from aircraft on final approach and climb-out, and warns when this disagrees with the prediction.
+* Shows nearby aircraft on the map, from adsb.fi with adsb.lol as a fallback.
+* Works out the runway in use from aircraft on final approach and climb-out.
+* When at least two aircraft are clearly lined up on one runway, the site shows that observed runway instead of the wind-based prediction, and says what the prediction was. Air traffic control weighs things the wind alone can't show, such as a wet runway or the forecast.
+* The ADS-B feeds and aviationweather.gov don't allow requests straight from a browser, so a small Firebase function (`functions/`) fetches them. One London-wide request covers all four airports, and Firebase's CDN caches the result for 15 seconds (METARs for 5 minutes), so upstream traffic doesn't grow with the number of visitors. It only reaches those fixed sources, so it can't be used as an open proxy.
 
 ### Light for photography
-* Sunrise, sunset and golden hour for each airport, plus the sun's current position.
-* Each spotting location is rated front-lit, side-lit or backlit, based on which way you face to shoot from that spot.
+* The sidebar shows sunrise, sunset, golden hour and the sun's position for London (they differ by only a couple of minutes between the airports).
+* Each airport page has a "Light at the Spots" card: a bar for each spot showing when it is front-lit, side-lit or backlit through the day, the front-lit times, and a marker for now.
+* Each spot is also rated for the light right now, based on which way you face to shoot from it.
 
 ### Runway diagram
 * An at-a-glance picture of each airport, drawn to scale from real coordinates (north up).
@@ -79,11 +82,14 @@ public/                 Everything that is deployed
   js/main.js            UI
   sw.js, manifest.webmanifest
   vendor/               Self-hosted Leaflet 1.9.4 and a generated Lucide icon subset
-test/                   Unit tests (node:test, no dependencies)
+functions/              The /api proxy (Firebase Cloud Function, europe-west2)
+  proxy.js              Fetching, trimming and caching; no Firebase dependencies
+  index.js              The Firebase wrapper
+test/, functions/test/  Unit tests (node:test, no dependencies)
 scripts/build-icons.mjs Regenerates vendor/icons.js from the icons the site references
 ```
 
-No build step and no third-party scripts at runtime. Everything is served from the site itself, under a strict Content Security Policy (`firebase.json`).
+No build step and no third-party scripts at runtime. Everything is served from the site itself, under a strict Content Security Policy (`firebase.json`). Live traffic and METARs come from the site's own `/api` function; the browser only contacts Open-Meteo and the OpenStreetMap tile server directly.
 
 Rules marked `VERIFY` in `public/js/data.js` should be checked against the airports' current publications. This includes the Heathrow alternation reference week, which takes one line to flip.
 
@@ -92,11 +98,23 @@ Rules marked `VERIFY` in `public/js/data.js` should be checked against the airpo
 ## 🚀 Running locally
 
 ```bash
-npm run serve        # http://localhost:8080
+npm run dev          # site + /api function in the Firebase emulator: http://localhost:5000
+npm run serve        # site only (no live traffic or METARs): http://localhost:8080
 npm test             # unit tests
 npm install && npm run build:icons   # only after adding a new icon
 ```
 
 Icons are picked up from `data-lucide="..."` in the HTML, `icon('...')` in the scripts, and `icon: '...'` in `public/js/data.js`.
 
-Pushing to `main` runs the tests and then deploys to Firebase Hosting. Each pull request gets a preview URL.
+Pushing to `main` runs the tests, then deploys the `/api` function and the site. Each pull request gets a preview URL; previews deploy the site only and use the live `/api` function.
+
+### One-time setup for the function
+
+The function needs the Firebase project on the **Blaze** (pay-as-you-go) plan. This site's usage should stay within the free allowance; set a budget alert in Google Cloud to be sure. Then:
+
+1. Deploy the function once from your own computer, signed in with your own account. This enables the required Google Cloud APIs:
+   ```bash
+   npm ci --prefix functions
+   npx firebase-tools@15.36.0 deploy --only functions --project aerospot-vailster
+   ```
+2. In Google Cloud Console → IAM, give the GitHub deploy service account (`github-action-…@aerospot-vailster.iam.gserviceaccount.com`) the **Cloud Functions Admin** and **Service Account User** roles, so merges can redeploy the function.

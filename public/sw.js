@@ -1,9 +1,10 @@
 // Service worker: offline app shell.
 // Same-origin files: stale-while-revalidate (instant load, refreshed in the background).
 // Map tiles: cache-first with a size cap, so recently viewed areas work with poor signal.
-// Weather and traffic APIs: always network (never show stale live data as current).
+// Weather and traffic APIs, including the site's own /api proxy: always network
+// (never show stale live data as current).
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL = `aerospot-shell-${VERSION}`;
 const TILES = 'aerospot-tiles';
 const MAX_TILES = 400;
@@ -40,7 +41,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  if (url.origin === self.location.origin) {
+  if (url.origin === self.location.origin && !url.pathname.startsWith('/api/')) {
     event.respondWith(caches.open(SHELL).then(async cache => {
       const cached = await cache.match(req, { ignoreSearch: true });
       const network = fetch(req).then(res => {

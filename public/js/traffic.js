@@ -1,4 +1,5 @@
-// Live ADS-B traffic: fetching, normalising, and inferring which runway is in use.
+// Live ADS-B traffic: fetching (via the /api proxy), normalising, and inferring
+// which runway is in use.
 
 import { AIRPORTS } from './data.js';
 
@@ -95,40 +96,23 @@ export function normaliseReadsb(ac) {
   };
 }
 
-/** Normalise an OpenSky state vector array. */
-export function normaliseOpenSky(s) {
-  return {
-    id: s[0],
-    callsign: (s[1] || '').trim() || s[0],
-    type: '',
-    registration: '',
-    lat: s[6],
-    lon: s[5],
-    altFt: s[7] == null ? null : Math.round(s[7] * 3.28084),
-    track: s[10],
-    speedKt: s[9] == null ? null : Math.round(s[9] * 1.94384),
-    vertRateFpm: s[11] == null ? null : Math.round(s[11] * 196.85),
-    onGround: !!s[8],
-  };
+/** Aircraft within `radiusKm` of an airport. */
+export function aircraftNear(code, aircraft, radiusKm = 46) {
+  const centre = AIRPORTS[code].position;
+  return aircraft.filter(a => {
+    const d = toLocalKm([a.lat, a.lon], centre);
+    return Math.hypot(d.x, d.y) <= radiusKm;
+  });
 }
 
-/** Fetch aircraft within ~25 nm of an airport. Tries adsb.lol, then OpenSky. */
-export async function fetchTraffic(code, { signal } = {}) {
-  const [lat, lon] = AIRPORTS[code].position;
-  try {
-    const res = await fetch(`https://api.adsb.lol/v2/point/${lat}/${lon}/25`, { signal });
-    if (!res.ok) throw new Error(`adsb.lol ${res.status}`);
-    const data = await res.json();
-    const list = (data.ac || []).filter(a => typeof a.lat === 'number').map(normaliseReadsb);
-    return { source: 'adsb.lol', aircraft: list };
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    const d = 0.4;
-    const url = `https://opensky-network.org/api/states/all?lamin=${lat - d}&lomin=${lon - d * 1.6}&lamax=${lat + d}&lomax=${lon + d * 1.6}`;
-    const res = await fetch(url, { signal });
-    if (!res.ok) throw new Error(`OpenSky ${res.status}`);
-    const data = await res.json();
-    const list = (data.states || []).filter(s => typeof s[6] === 'number').map(normaliseOpenSky);
-    return { source: 'OpenSky Network', aircraft: list };
-  }
+/**
+ * Fetch aircraft around London from the site's own /api/traffic proxy
+ * (ADS-B sources don't allow direct browser requests). One request covers
+ * all four airports.
+ */
+export async function fetchTraffic({ signal } = {}) {
+  const res = await fetch('/api/traffic', { signal });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `traffic proxy ${res.status}`);
+  return { source: data.source, aircraft: (data.aircraft || []).map(normaliseReadsb) };
 }

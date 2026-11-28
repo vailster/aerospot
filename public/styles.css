@@ -2078,3 +2078,139 @@ button.spot-list-item {
   width: 16px;
   height: 16px;
 }
+
+/* Where runway info comes from (live traffic vs prediction) */
+.source-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+}
+
+.source-line svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.source-line.observed {
+  background: rgba(251, 191, 36, 0.08);
+  color: #f5d77a;
+}
+
+.source-line.confirmed {
+  background: rgba(16, 185, 129, 0.08);
+  color: var(--color-success);
+}
+
+/* Light at the spots */
+.lt-summary {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+}
+
+.lt-summary strong {
+  color: var(--text-main);
+}
+
+.lt-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.lt-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.4rem;
+  font-size: 0.8rem;
+}
+
+.lt-name {
+  font-family: var(--font-title);
+  font-weight: 600;
+}
+
+.lt-best {
+  margin-left: auto;
+  color: var(--color-warning);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.lt-best.muted {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.lt-bar {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.lt-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.lt-front,
+.lt-key.lt-front { background: var(--color-warning); }
+.lt-side,
+.lt-key.lt-side { background: rgba(251, 191, 36, 0.4); }
+.lt-back,
+.lt-key.lt-back { background: #2e3b50; }
+
+.lt-now {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #080c14;
+}
+
+.lt-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.66rem;
+  color: var(--text-dim);
+  margin-top: 0.35rem;
+}
+
+.lt-legend {
+  list-style: none;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-top: 0.9rem;
+}
+
+.lt-key {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+
+.lt-key.lt-now-key {
+  width: 2px;
+  height: 12px;
+  background: #fff;
+}
+
+.observed-text {
+  color: #f5d77a;
+}

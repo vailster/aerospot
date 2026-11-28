@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inferRunwayUse, normaliseReadsb, normaliseOpenSky } from '../public/js/traffic.js';
+import { inferRunwayUse, normaliseReadsb, aircraftNear } from '../public/js/traffic.js';
 
 // Offset a [lat, lon] by km east/north.
 const offset = ([lat, lon], eastKm, northKm) => [lat + northKm / 110.57, lon + eastKm / (111.32 * Math.cos(lat * Math.PI / 180))];
@@ -29,12 +29,15 @@ test('Easterly arrivals on 09L at Heathrow', () => {
   assert.equal(r.bestArrival, '09L');
 });
 
-test('normalisers', () => {
+test('normaliser', () => {
   const a = normaliseReadsb({ hex: 'abc', flight: 'BAW12 ', lat: 51, lon: 0, alt_baro: 'ground', track: 90 });
   assert.equal(a.callsign, 'BAW12');
   assert.equal(a.onGround, true);
-  const o = normaliseOpenSky(['abc', 'EZY1 ', 'UK', 0, 0, -0.4, 51.4, 1000, false, 100, 270, -5]);
-  assert.equal(o.altFt, 3281);
-  assert.equal(o.speedKt, 194);
-  assert.equal(o.lat, 51.4);
+  assert.equal(normaliseReadsb({ hex: 'x', lat: 51, lon: 0, alt_baro: 3000 }).altFt, 3000);
+});
+
+test('aircraftNear filters by distance from the airport', () => {
+  const list = [{ lat: 51.47, lon: -0.45 }, { lat: 51.15, lon: -0.19 }, { lat: 52.5, lon: -1.9 }];
+  assert.equal(aircraftNear('LHR', list).length, 2); // Heathrow itself and Gatwick (~38 km)
+  assert.equal(aircraftNear('LHR', list, 10).length, 1);
 });

@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test",
     "serve": "npx --yes http-server@14.1.1 public -p 8080 -c-1",
+    "dev": "npm ci --prefix functions && npx --yes firebase-tools@15.36.0 emulators:start --only functions,hosting --project demo-aerospot",
     "build:icons": "node scripts/build-icons.mjs"
   },
   "devDependencies": {

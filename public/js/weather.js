@@ -1,5 +1,5 @@
 // Weather sources.
-// Live: METAR reports from each airport (aviationweather.gov), falling back to
+// Live: METAR reports from each airport (aviationweather.gov, via /api/metar), falling back to
 // Open-Meteo model data. Simulated time: Open-Meteo hourly forecast / archive.
 // Each airport gets its own wind rather than a single London-wide value.
 
@@ -24,6 +24,34 @@ export function describeWmo(code) {
   return 'Cloudy';
 }
 
+const WX = {
+  TS: 'thunderstorm', SH: 'showers', FZ: 'freezing', DZ: 'drizzle', RA: 'rain', SN: 'snow',
+  SG: 'snow grains', PL: 'ice pellets', GR: 'hail', GS: 'small hail', BR: 'mist', FG: 'fog',
+  HZ: 'haze', FU: 'smoke', DU: 'dust', SA: 'sand', SQ: 'squalls', VC: 'nearby', BC: 'patches of', MI: 'shallow',
+};
+const COVER = { SKC: 'Clear', CLR: 'Clear', CAVOK: 'Clear', NSC: 'Clear', NCD: 'Clear', FEW: 'A few clouds', SCT: 'Partly cloudy', BKN: 'Mostly cloudy', OVC: 'Overcast', OVX: 'Sky obscured' };
+
+/** Plain-English weather from METAR codes, e.g. "-RA BR" -> "Light rain, mist". */
+export function describeMetarWeather(wxString, cover) {
+  if (wxString) {
+    const phrases = wxString.trim().split(/\s+/).map(group => {
+      const m = /^([+-]?)(VC)?([A-Z]*)$/.exec(group);
+      if (!m) return null;
+      const codes = (m[3].match(/.{2}/g) || []).map(c => WX[c]).filter(Boolean);
+      if (!codes.length) return null;
+      const intensity = m[1] === '-' ? 'light ' : m[1] === '+' ? 'heavy ' : '';
+      // "SHRA" reads better as "rain showers".
+      if (codes[0] === 'showers' && codes.length > 1) codes.push(codes.shift());
+      return `${intensity}${codes.join(' ')}${m[2] ? ' nearby' : ''}`;
+    }).filter(Boolean);
+    if (phrases.length) {
+      const text = phrases.join(', ');
+      return text[0].toUpperCase() + text.slice(1);
+    }
+  }
+  return COVER[cover] || '';
+}
+
 /** Parse one aviationweather.gov JSON METAR record. */
 export function parseMetarRecord(m) {
   const variable = m.wdir === 'VRB' || m.wdir == null;
@@ -32,8 +60,8 @@ export function parseMetarRecord(m) {
     speed: Number(m.wspd) || 0,
     gust: m.wgst ? Number(m.wgst) : null,
     temp: m.temp ?? null,
-    description: variable && Number(m.wspd) > 0 ? 'Variable wind' : (m.wxString || m.cover || ''),
-    raw: m.rawOb || '',
+    description: describeMetarWeather(m.wxString, m.cover),
+    raw: (m.rawOb || '').replace(/^(METAR|SPECI)\s+/, ''),
     observed: m.obsTime ? new Date(m.obsTime * 1000) : null,
     source: 'METAR',
   };
@@ -48,9 +76,9 @@ async function getJson(url, signal) {
 /** Live winds for every airport: METAR where available, Open-Meteo otherwise. */
 export async function fetchLiveWeather({ signal } = {}) {
   const out = {};
-  const icaos = AIRPORT_ORDER.map(c => AIRPORTS[c].icao).join(',');
   try {
-    const metars = await getJson(`https://aviationweather.gov/api/data/metar?ids=${icaos}&format=json`, signal);
+    // aviationweather.gov doesn't allow browser requests, so go through the site's proxy.
+    const metars = await getJson(new URL('/api/metar', location.origin).href, signal);
     for (const m of metars) {
       const code = AIRPORT_ORDER.find(c => AIRPORTS[c].icao === m.icaoId);
       if (code && !out[code]) out[code] = parseMetarRecord(m);

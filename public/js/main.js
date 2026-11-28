@@ -2,17 +2,19 @@
 // All operational decisions come from ops.js; this file only displays them.
 
 import { AIRPORTS, AIRPORT_ORDER, SPOTS } from './data.js';
-import { computeAirportOps, isSpotActive, cardinal, norm360 } from './ops.js';
+import { computeAirportOps, applyObserved, isSpotActive, cardinal, norm360 } from './ops.js';
 import {
   londonParts, londonWallTimeToDate, dateToLondonInput, formatLondonClock, formatLondonDate,
 } from './time.js';
-import { sunPosition, sunTimes, lightingFor } from './sun.js';
+import { sunPosition, sunTimes, lightingFor, lightingTimeline } from './sun.js';
 import { fetchLiveWeather, fetchHourlyWeather } from './weather.js';
-import { fetchTraffic, inferRunwayUse } from './traffic.js';
+import { fetchTraffic, inferRunwayUse, aircraftNear } from './traffic.js';
 import { diagramSvg, airportSpots } from './diagram.js';
 import { parseHash, buildHash } from './urlstate.js';
 import { icon, renderIcons } from './icons.js';
 
+// Sun times differ by only a couple of minutes across the four airports.
+const LONDON_CENTRE = [51.5074, -0.1278];
 const DEFAULT_WIND = { direction: 240, speed: 10, source: 'Default (weather unavailable)', description: '' };
 const TRAFFIC_INTERVAL_MS = 20000;
 const WEATHER_INTERVAL_MS = 5 * 60000;
@@ -27,7 +29,7 @@ const state = {
   manualWind: { direction: 240, speed: 10 },
   weather: {},               // live: { [code]: wind }
   weatherStatus: 'loading',  // 'loading' | 'ok' | 'error'
-  traffic: null,             // { code, status, source, aircraft, inference, updated, error }
+  traffic: null,             // { status, source, aircraft (all London), updated, error }
 };
 const hourlyCache = new Map(); // ymd -> { [code]: { [hour]: wind } }
 
@@ -52,7 +54,12 @@ function windFor(code) {
 function allOps() {
   const t = now();
   const out = {};
-  for (const code of AIRPORT_ORDER) out[code] = computeAirportOps(code, t, windFor(code));
+  const tr = state.traffic;
+  const live = state.timeMode === 'live' && tr?.status === 'ok';
+  for (const code of AIRPORT_ORDER) {
+    const predicted = computeAirportOps(code, t, windFor(code));
+    out[code] = live ? applyObserved(code, predicted, inferRunwayUse(code, aircraftNear(code, tr.aircraft))) : predicted;
+  }
   return out;
 }
 
@@ -89,6 +96,19 @@ function runwayRows(ops) {
     html += `<div class="runway-row"><span class="runway-label">Standby runway</span><span class="runway-value disabled-gray">${esc(ops.standby)}</span></div>`;
   }
   return `<div class="runways-status">${html}</div>`;
+}
+
+// Where the runway information comes from: live traffic or the wind-based prediction.
+function sourceLine(ops) {
+  const n = ops.traffic?.arrivals?.[ops.arrivals[0]];
+  if (ops.observed) {
+    const was = ops.predicted.arrivals.length ? ` Wind-based prediction was ${ops.predicted.arrivals.join(', ')}.` : '';
+    return `<p class="source-line observed">${icon('radar')} <span><strong>Seen in live traffic:</strong> ${n} aircraft landing on ${esc(ops.arrivals[0])}.${esc(was)}</span></p>`;
+  }
+  if (ops.confirmed) {
+    return `<p class="source-line confirmed">${icon('circle-check')} <span>Confirmed by live traffic (${n} aircraft landing on ${esc(ops.arrivals[0])}).</span></p>`;
+  }
+  return '';
 }
 
 function windLine(ops) {
@@ -152,6 +172,7 @@ function renderDashboard(opsAll) {
           ${badgeHtml(ops)}
         </div>
         ${runwayRows(ops)}
+        ${sourceLine(ops)}
         ${windLine(ops)}
         <p class="hours-line ${ops.status.open ? '' : 'warning-text'}">${icon('clock')} <span>${esc(ops.status.label)}</span></p>
         ${extra}
@@ -204,6 +225,10 @@ function buildAirportView(code) {
           <div id="d-traffic" aria-live="polite"></div>
         </section>
         <section class="glass-card detail-card">
+          <h3>${icon('sun')} Light at the Spots</h3>
+          <div id="d-light"></div>
+        </section>
+        <section class="glass-card detail-card">
           <h3>${icon('map-pin')} Spotting Locations</h3>
           <div class="spotting-list" id="d-spots"></div>
         </section>
@@ -239,7 +264,7 @@ function buildAirportView(code) {
 function renderAirportView(code, ops) {
   const t = now();
   $('d-badge').innerHTML = badgeHtml(ops);
-  $('d-runways').innerHTML = runwayRows(ops);
+  $('d-runways').innerHTML = runwayRows(ops) + sourceLine(ops);
   $('d-status').className = `hours-line ${ops.status.open ? '' : 'warning-text'}`;
   $('d-status').innerHTML = `${icon('clock')} <span>${esc(ops.status.label)}</span>`;
   if ($('d-alternation')) $('d-alternation').innerHTML = alternationHtml(ops);
@@ -251,9 +276,12 @@ function renderAirportView(code, ops) {
     'into-wind': 'Aircraft are landing into the wind.',
     tailwind: `The tailwind on the preferred runway (${Math.round(ops.choice.tailwindOnPreferred)} kt) is too strong, so operations switched direction.`,
   }[ops.choice.reason];
+  const explanation = ops.observed
+    ? `On wind alone ${ops.predicted.direction} operations would be expected (${reason.charAt(0).toLowerCase()}${reason.slice(1, -1)}), but aircraft are landing on ${ops.arrivals[0]}. Air traffic control also weighs things the wind can't show, such as a wet runway, gusts and the forecast.`
+    : reason;
   $('d-wind').innerHTML = `
     ${windLine(ops)}
-    <p class="desc-text">${esc(reason)}</p>
+    <p class="desc-text">${esc(explanation)}</p>
     ${w.raw ? `<p class="metar"><span class="muted">METAR</span> <code>${esc(w.raw)}</code></p>` : ''}`;
 
   $('d-spots').innerHTML = airportSpots(code).map((spot, i) => {
@@ -274,6 +302,7 @@ function renderAirportView(code, ops) {
   }).join('');
 
   renderDiagram(code, ops);
+  renderLight(code);
   updateLeaflet(code, ops);
   renderTraffic(code, ops);
 }
@@ -374,9 +403,9 @@ function updateLeaflet(code, ops) {
   }
   leaflet.aircraft.clearLayers();
   const tr = state.traffic;
-  if (!tr || tr.code !== code || tr.status !== 'ok' || state.timeMode !== 'live') return;
-  for (const ac of tr.aircraft) {
-    const match = tr.inference.matched.get(ac.id);
+  if (tr?.status !== 'ok' || state.timeMode !== 'live' || !ops.traffic) return;
+  for (const ac of aircraftNear(code, tr.aircraft)) {
+    const match = ops.traffic.matched.get(ac.id);
     const html = `<div class="ac-icon ${match ? `ac-${match.use}` : ''} ${ac.onGround ? 'ac-ground' : ''}" style="transform: rotate(${Math.round(ac.track || 0)}deg)">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2 L13.5 9 L21 13 L21 15 L13.5 12.5 L13 18 L15.5 20 L15.5 21.5 L12 20.5 L8.5 21.5 L8.5 20 L11 18 L10.5 12.5 L3 15 L3 13 L10.5 9 Z" fill="currentColor"/></svg></div>`;
     const tip = [ac.callsign, ac.type, ac.onGround ? 'on ground' : ac.altFt != null ? `${ac.altFt.toLocaleString('en-GB')} ft` : '', ac.speedKt != null ? `${ac.speedKt} kt` : '', match ? `${match.use} ${match.runway}` : '']
@@ -400,21 +429,22 @@ function stopTraffic() {
   trafficController = null;
 }
 
-function startTraffic(code) {
+// One poll covers every airport (the /api/traffic proxy returns all of London).
+function startTraffic() {
   stopTraffic();
   if (state.timeMode !== 'live' || document.hidden) return;
   const poll = async () => {
     trafficController?.abort();
     const ctrl = new AbortController();
     trafficController = ctrl;
-    if (!state.traffic || state.traffic.code !== code) state.traffic = { code, status: 'loading' };
+    if (!state.traffic) state.traffic = { status: 'loading' };
     try {
-      const { source, aircraft } = await fetchTraffic(code, { signal: ctrl.signal });
+      const { source, aircraft } = await fetchTraffic({ signal: ctrl.signal });
       if (ctrl.signal.aborted) return;
-      state.traffic = { code, status: 'ok', source, aircraft, inference: inferRunwayUse(code, aircraft), updated: new Date() };
+      state.traffic = { status: 'ok', source, aircraft, updated: new Date() };
     } catch (err) {
       if (ctrl.signal.aborted) return;
-      state.traffic = { code, status: 'error', error: err.message };
+      state.traffic = { status: 'error', error: err.message };
     }
     scheduleRender(true);
   };
@@ -427,32 +457,86 @@ function renderTraffic(code, ops) {
   if (!el) return;
   const tr = state.traffic;
   if (state.timeMode !== 'live') {
-    el.innerHTML = '<p class="desc-text">Live traffic is shown in live time only.</p>';
+    el.innerHTML = '<p class="desc-text">Live traffic is shown in live time only. The runways above are the wind-based prediction.</p>';
     return;
   }
-  if (!tr || tr.code !== code || tr.status === 'loading') {
+  if (!tr || tr.status === 'loading') {
     el.innerHTML = '<p class="desc-text">Loading aircraft near the airport…</p>';
     return;
   }
   if (tr.status === 'error') {
-    el.innerHTML = `<p class="desc-text">Live traffic is unavailable right now (${esc(tr.error)}).</p>`;
+    el.innerHTML = `<p class="desc-text">Live traffic is unavailable right now, so the runways above are the wind-based prediction. <span class="muted">(${esc(tr.error)})</span></p>`;
     return;
   }
-  const inf = tr.inference;
-  const airborne = tr.aircraft.filter(a => !a.onGround).length;
+  const inf = ops.traffic;
+  const near = aircraftNear(code, tr.aircraft);
+  const airborne = near.filter(a => !a.onGround).length;
   let verdict;
-  if (!inf.bestArrival && !inf.bestDeparture) {
-    verdict = '<p class="desc-text">No aircraft on approach or climb-out right now.</p>';
+  if (!inf || (!inf.bestArrival && !inf.bestDeparture)) {
+    verdict = '<p class="desc-text">No aircraft on approach or climb-out right now, so the runways above are the wind-based prediction.</p>';
   } else {
     const parts = [];
     if (inf.bestArrival) parts.push(`landing on <strong>${esc(inf.bestArrival)}</strong> (${inf.arrivals[inf.bestArrival]})`);
     if (inf.bestDeparture) parts.push(`departing from <strong>${esc(inf.bestDeparture)}</strong> (${inf.departures[inf.bestDeparture]})`);
-    const disagrees = inf.bestArrival && ops.arrivals.length && !ops.arrivals.includes(inf.bestArrival);
-    verdict = `<p class="desc-text">Aircraft seen ${parts.join(' and ')}.</p>` + (disagrees
-      ? `<div class="preference-note warning-text">${icon('triangle-alert')} <span>Live traffic disagrees with the prediction (${esc(ops.arrivals.join(', '))}). Trust what you see in the sky.</span></div>`
-      : `<div class="preference-note success-text">${icon('circle-check')} <span>Live traffic matches the predicted runway.</span></div>`);
+    let note = '';
+    if (ops.observed) note = `<div class="preference-note observed-text">${icon('radar')} <span>This differs from the wind-based prediction (${esc(ops.predicted.arrivals.join(', ') || 'none')}), so the page shows what the aircraft are doing.</span></div>`;
+    else if (ops.confirmed) note = `<div class="preference-note success-text">${icon('circle-check')} <span>Matches the wind-based prediction.</span></div>`;
+    else note = '<p class="muted small">Two or more aircraft on approach are needed before the page switches to the observed runway.</p>';
+    verdict = `<p class="desc-text">Aircraft seen ${parts.join(' and ')}.</p>${note}`;
   }
   el.innerHTML = `${verdict}<p class="muted small">${airborne} airborne aircraft within 25 nm · ${esc(tr.source)} · updated ${formatLondonClock(tr.updated)}</p>`;
+}
+
+// ---------------------------------------------------------------- light at the spots
+
+function renderLight(code) {
+  const el = $('d-light');
+  if (!el) return;
+  const ap = AIRPORTS[code];
+  const t = now();
+  const noon = londonWallTimeToDate(`${londonParts(t).ymd}T12:00`);
+  const times = sunTimes(noon, ...ap.position);
+  const c = d => (d ? formatLondonClock(d, false) : '—');
+  if (!times.sunrise || !times.sunset) {
+    el.innerHTML = '<p class="desc-text">No sunrise or sunset today.</p>';
+    return;
+  }
+  const span = times.sunset - times.sunrise;
+  const pct = d => Math.min(100, Math.max(0, ((d - times.sunrise) / span) * 100));
+  const nowMarker = t >= times.sunrise && t <= times.sunset
+    ? `<span class="lt-now" style="left:${pct(t).toFixed(2)}%"></span>` : '';
+
+  const rows = airportSpots(code).map((spot, i) => {
+    const tl = lightingTimeline(spot.position, spot.viewBearing, noon);
+    const best = tl.best.length
+      ? `Front-lit ${tl.best.map(b => `${c(b.start)}–${c(b.end)}`).join(', ')}`
+      : 'Not front-lit today';
+    const segs = tl.segments.map(sg => {
+      const left = pct(sg.start);
+      return `<span class="lt-seg lt-${sg.key}" style="left:${left.toFixed(2)}%;width:${(pct(sg.end) - left).toFixed(2)}%"></span>`;
+    }).join('');
+    const nowLight = spotLighting(spot, t);
+    return `
+      <li class="lt-row">
+        <div class="lt-head">
+          <span class="spot-num active" aria-hidden="true">${i + 1}</span>
+          <span class="lt-name">${esc(spot.name)}</span>
+          <span class="lt-best ${tl.best.length ? '' : 'muted'}">${esc(best)}</span>
+        </div>
+        <div class="lt-bar" role="img" aria-label="${esc(spot.name)}: ${esc(best)}. Now: ${esc(nowLight.label)}.">${segs}${nowMarker}</div>
+      </li>`;
+  }).join('');
+
+  el.innerHTML = `
+    <p class="lt-summary">Sunrise <strong>${c(times.sunrise)}</strong> · golden hour until ${c(times.goldenMorningEnd)} and from ${c(times.goldenEveningStart)} · sunset <strong>${c(times.sunset)}</strong></p>
+    <ul class="lt-list">${rows}</ul>
+    <div class="lt-axis" aria-hidden="true"><span>${c(times.sunrise)}</span><span>${c(times.solarNoon)}</span><span>${c(times.sunset)}</span></div>
+    <ul class="legend lt-legend" aria-label="Light key">
+      <li class="legend-item"><span class="lt-key lt-front"></span> Front-lit (sun behind you)</li>
+      <li class="legend-item"><span class="lt-key lt-side"></span> Side-lit</li>
+      <li class="legend-item"><span class="lt-key lt-back"></span> Backlit</li>
+      ${nowMarker ? '<li class="legend-item"><span class="lt-key lt-now-key"></span> Now</li>' : ''}
+    </ul>`;
 }
 
 // ---------------------------------------------------------------- sidebar
@@ -517,15 +601,11 @@ function renderClock() {
 }
 
 function renderSunPanel() {
-  const code = focusCode();
-  const ap = AIRPORTS[code];
   const t = now();
-  const p = londonParts(t);
-  const noon = londonWallTimeToDate(`${p.ymd}T12:00`);
-  const times = sunTimes(noon, ...ap.position);
-  const pos = sunPosition(t, ...ap.position);
+  const noon = londonWallTimeToDate(`${londonParts(t).ymd}T12:00`);
+  const times = sunTimes(noon, ...LONDON_CENTRE);
+  const pos = sunPosition(t, ...LONDON_CENTRE);
   const c = d => (d ? formatLondonClock(d, false) : '—');
-  $('sun-airport').textContent = `at ${ap.name}`;
   $('sun-grid').innerHTML = `
     <div><dt>${icon('sunrise')} Sunrise</dt><dd>${c(times.sunrise)}</dd></div>
     <div><dt>${icon('sunset')} Sunset</dt><dd>${c(times.sunset)}</dd></div>
@@ -615,6 +695,7 @@ function applyHash() {
     if (state.timeMode !== 'sim' || d.getTime() !== state.simTime?.getTime()) {
       state.timeMode = 'sim';
       state.simTime = d;
+      stopTraffic();
       refreshWeather();
     }
   }
@@ -624,9 +705,6 @@ function applyHash() {
   }
   if (routeChanged) {
     diagramPreview = null;
-    stopTraffic();
-    state.traffic = null;
-    if (state.route.view === 'airport') startTraffic(state.route.code);
     if (state.route.view !== 'dashboard') $('main-content').focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
   }
@@ -698,7 +776,7 @@ function setTimeMode(mode) {
   } else {
     state.timeMode = 'live';
     state.simTime = null;
-    if (state.route.view === 'airport') startTraffic(state.route.code);
+    startTraffic();
   }
   refreshWeather();
   scheduleRender(true);
@@ -709,6 +787,7 @@ function setSimTime(value) {
   if (!d) return;
   state.timeMode = 'sim';
   state.simTime = d;
+  stopTraffic();
   refreshWeather();
   scheduleRender(true);
 }
@@ -716,7 +795,7 @@ function setSimTime(value) {
 function openSpotterModal(id) {
   const spot = SPOTS.find(s => s.id === id);
   if (!spot) return;
-  const ops = computeAirportOps(spot.airport, now(), windFor(spot.airport));
+  const ops = allOps()[spot.airport];
   const active = isSpotActive(spot, ops);
   const light = spotLighting(spot, now());
   $('modal-spot-name').textContent = spot.name;
@@ -825,11 +904,12 @@ function init() {
   window.addEventListener('hashchange', applyHash);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopTraffic();
-    else if (state.route.view === 'airport' && state.timeMode === 'live') startTraffic(state.route.code);
+    else if (state.timeMode === 'live') startTraffic();
   });
 
   applyHash();
   refreshWeather();
+  startTraffic();
   setInterval(() => {
     if (state.timeMode === 'live') { renderClock(); scheduleRender(); }
   }, 1000);

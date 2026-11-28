@@ -90,3 +90,30 @@ export function lightingFor(viewBearing, sun) {
   if (golden) label += ' · golden hour';
   return { key, label, golden };
 }
+
+/**
+ * How a spot is lit through the day.
+ * @param noon  a Date near local noon on the day in question
+ * @returns {{ sunrise, sunset, segments: {start, end, key}[], best: {start, end}[] }}
+ *   `segments` cover sunrise→sunset with key 'front' | 'side' | 'back';
+ *   `best` lists front-lit periods of at least 15 minutes.
+ */
+export function lightingTimeline([lat, lon], viewBearing, noon, stepMinutes = 5) {
+  const { sunrise, sunset } = sunTimes(noon, lat, lon);
+  if (!sunrise || !sunset) return { sunrise, sunset, segments: [], best: [] };
+  const segments = [];
+  const step = stepMinutes * 60000;
+  for (let t = sunrise.getTime(); t < sunset.getTime(); t += step) {
+    const at = new Date(Math.min(t + step / 2, sunset.getTime()));
+    const pos = sunPosition(at, lat, lon);
+    const key = lightingFor(viewBearing, { ...pos, elevation: Math.max(pos.elevation, 0.1) }).key;
+    const end = new Date(Math.min(t + step, sunset.getTime()));
+    const last = segments[segments.length - 1];
+    if (last && last.key === key) last.end = end;
+    else segments.push({ start: new Date(t), end, key });
+  }
+  const best = segments
+    .filter(s => s.key === 'front' && s.end - s.start >= 15 * 60000)
+    .map(({ start, end }) => ({ start, end }));
+  return { sunrise, sunset, segments, best };
+}
