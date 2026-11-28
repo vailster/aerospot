@@ -27,3 +27,26 @@ test('lighting classification', () => {
   assert.equal(lightingFor(90, { azimuth: 180, elevation: -10 }).key, 'dark');
   assert.ok(lightingFor(0, { azimuth: 180, elevation: 3 }).golden);
 });
+
+test('lighting timeline: facing north is front-lit all day, facing south never', async () => {
+  const { lightingTimeline } = await import('../public/js/sun.js');
+  const noon = new Date('2026-12-21T12:00:00Z');
+  const north = lightingTimeline(LONDON, 0, noon);
+  assert.equal(north.segments.length, 1);
+  assert.equal(north.segments[0].key, 'front');
+  assert.equal(north.best.length, 1);
+  const south = lightingTimeline(LONDON, 180, noon);
+  assert.equal(south.best.length, 0);
+  assert.ok(south.segments.every(s => s.key !== 'front'));
+});
+
+test('lighting timeline: facing east is front-lit in the afternoon', async () => {
+  const { lightingTimeline } = await import('../public/js/sun.js');
+  const t = lightingTimeline(LONDON, 90, new Date('2026-06-21T12:00:00Z'));
+  assert.equal(t.segments[0].key, 'back');
+  assert.equal(t.segments.at(-1).key, 'front');
+  assert.ok(t.best[0].start.getUTCHours() >= 12, t.best[0].start.toISOString());
+  assert.equal(t.best.at(-1).end.getTime(), t.sunset.getTime());
+  // Segments are contiguous from sunrise to sunset.
+  for (let i = 1; i < t.segments.length; i++) assert.equal(t.segments[i].start.getTime(), t.segments[i - 1].end.getTime());
+});

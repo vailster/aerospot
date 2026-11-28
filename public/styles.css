@@ -385,9 +385,6 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 
 /* Spotter Tips Notice */
 
-
-
-
 /* Center Content & Map */
 .main-content {
   display: flex;
@@ -1500,18 +1497,6 @@ a.logo-area {
   margin-top: 1px;
 }
 
-.metar {
-  margin-top: 0.75rem;
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  word-break: break-word;
-}
-
-.metar code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--text-main);
-}
-
 .btn-secondary {
   display: inline-flex;
   align-items: center;
@@ -1645,33 +1630,6 @@ button.spot-list-item {
 
 .leaflet-tooltip {
   font-size: 0.75rem;
-}
-
-.ac-marker {
-  background: none;
-  border: none;
-}
-
-.ac-icon {
-  color: #cbd5e1;
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
-  transition: transform 0.5s linear;
-}
-
-.ac-icon svg {
-  display: block;
-}
-
-.ac-icon.ac-arrival {
-  color: var(--color-success);
-}
-
-.ac-icon.ac-departure {
-  color: var(--color-primary);
-}
-
-.ac-icon.ac-ground {
-  opacity: 0.5;
 }
 
 /* Modal extras */
@@ -2077,4 +2035,312 @@ button.spot-list-item {
 .tip-icon svg {
   width: 16px;
   height: 16px;
+}
+
+/* Light at the spots */
+.lt-summary {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+}
+
+.lt-summary strong {
+  color: var(--text-main);
+}
+
+.lt-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.lt-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.4rem;
+  font-size: 0.8rem;
+}
+
+.lt-name {
+  font-family: var(--font-title);
+  font-weight: 600;
+}
+
+.lt-best {
+  margin-left: auto;
+  color: var(--color-warning);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.lt-best.muted {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.lt-bar {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.lt-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.lt-front,
+.lt-key.lt-front { background: var(--color-warning); }
+.lt-side,
+.lt-key.lt-side { background: rgba(251, 191, 36, 0.4); }
+.lt-back,
+.lt-key.lt-back { background: #2e3b50; }
+
+.lt-now {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #080c14;
+}
+
+.lt-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.66rem;
+  color: var(--text-dim);
+  margin-top: 0.35rem;
+}
+
+.lt-legend {
+  list-style: none;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-top: 0.9rem;
+}
+
+.lt-key {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+
+.lt-key.lt-now-key {
+  width: 2px;
+  height: 12px;
+  background: #fff;
+}
+
+
+/* Live check: link out to Flightradar24 */
+.live-check {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.live-check .desc-text {
+  font-size: 0.76rem;
+}
+
+.fr24-btn {
+  margin-top: 0.75rem;
+}
+
+.fr24-btn svg:last-child {
+  width: 13px;
+  height: 13px;
+  opacity: 0.7;
+}
+
+/* ------------------------------------------------------------------ */
+/* Customisable airport page layout                                    */
+/* ------------------------------------------------------------------ */
+
+section[data-card][hidden] {
+  display: none !important;
+}
+
+.detail-header-end {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.layout-toggle {
+  margin-top: 0;
+}
+
+.layout-toggle[aria-pressed="true"] {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.layout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.layout-bar[hidden] {
+  display: none;
+}
+
+.layout-bar > p {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 320px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.layout-bar > p svg {
+  width: 16px;
+  height: 16px;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.layout-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.layout-hidden:empty {
+  display: none;
+}
+
+.layout-hidden .spot-chip svg {
+  width: 13px;
+  height: 13px;
+}
+
+.layout-bar-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.layout-bar-actions .btn-secondary {
+  margin-top: 0;
+}
+
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.layout-done {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #05070c;
+  font-weight: 600;
+}
+
+.layout-done:hover {
+  background: #7dd3fc;
+}
+
+/* Per-card toolbar, only while editing */
+.card-tools {
+  display: none;
+  align-items: center;
+  gap: 0.3rem;
+  margin: -0.4rem -0.4rem 1rem;
+  padding: 0.35rem;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px dashed rgba(56, 189, 248, 0.35);
+}
+
+.editing-layout .card-tools {
+  display: flex;
+}
+
+.card-tools-spacer {
+  flex: 1;
+}
+
+.card-handle,
+.card-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.card-handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.card-handle:active {
+  cursor: grabbing;
+}
+
+.card-handle svg,
+.card-tool svg {
+  width: 16px;
+  height: 16px;
+}
+
+.card-tool:hover,
+.card-handle:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.card-tool:disabled {
+  opacity: 0.3;
+  cursor: default;
+  background: transparent;
+}
+
+.card-ghost {
+  opacity: 0.35;
+  outline: 2px dashed var(--color-primary);
+}
+
+/* The copy of the card that follows the pointer while dragging. */
+.sortable-fallback {
+  opacity: 0.9 !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+/* Give each column a visible drop area while editing, even when empty. */
+.editing-layout .detail-grid > [data-column] {
+  min-height: 140px;
+  border-radius: 16px;
+  outline: 1px dashed rgba(255, 255, 255, 0.08);
+  outline-offset: 8px;
+}
+
+@media (max-width: 768px) {
+  .detail-header-end {
+    width: 100%;
+    justify-content: space-between;
+  }
 }

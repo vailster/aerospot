@@ -3,7 +3,7 @@
 
 import { AIRPORTS, SPOTS } from './data.js';
 import { isSpotActive, cardinal } from './ops.js';
-import { toLocalKm } from './traffic.js';
+import { toLocalKm } from './geo.js';
 
 const W = 400;
 const PAD = 22;

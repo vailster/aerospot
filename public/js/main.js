@@ -6,15 +6,19 @@ import { computeAirportOps, isSpotActive, cardinal, norm360 } from './ops.js';
 import {
   londonParts, londonWallTimeToDate, dateToLondonInput, formatLondonClock, formatLondonDate,
 } from './time.js';
-import { sunPosition, sunTimes, lightingFor } from './sun.js';
+import { sunPosition, sunTimes, lightingFor, lightingTimeline } from './sun.js';
 import { fetchLiveWeather, fetchHourlyWeather } from './weather.js';
-import { fetchTraffic, inferRunwayUse } from './traffic.js';
 import { diagramSvg, airportSpots } from './diagram.js';
 import { parseHash, buildHash } from './urlstate.js';
 import { icon, renderIcons } from './icons.js';
+import {
+  CARDS, DEFAULT_LAYOUT, loadLayout, saveLayout, moveCard, switchColumn, setHidden, applyDragOrder, isDefault,
+} from './layout.js';
+import Sortable from '../vendor/sortablejs-1.15.7/sortable.esm.min.js';
 
+// Sun times differ by only a couple of minutes across the four airports.
+const LONDON_CENTRE = [51.5074, -0.1278];
 const DEFAULT_WIND = { direction: 240, speed: 10, source: 'Default (weather unavailable)', description: '' };
-const TRAFFIC_INTERVAL_MS = 20000;
 const WEATHER_INTERVAL_MS = 5 * 60000;
 
 // ---------------------------------------------------------------- state
@@ -27,7 +31,6 @@ const state = {
   manualWind: { direction: 240, speed: 10 },
   weather: {},               // live: { [code]: wind }
   weatherStatus: 'loading',  // 'loading' | 'ok' | 'error'
-  traffic: null,             // { code, status, source, aircraft, inference, updated, error }
 };
 const hourlyCache = new Map(); // ymd -> { [code]: { [hour]: wind } }
 
@@ -89,6 +92,22 @@ function runwayRows(ops) {
     html += `<div class="runway-row"><span class="runway-label">Standby runway</span><span class="runway-value disabled-gray">${esc(ops.standby)}</span></div>`;
   }
   return `<div class="runways-status">${html}</div>`;
+}
+
+// Live aircraft are on Flightradar24; this site predicts from the wind and schedules.
+function fr24Url(code) {
+  const [lat, lon] = AIRPORTS[code].position;
+  return `https://www.flightradar24.com/${lat.toFixed(2)},${lon.toFixed(2)}/12`;
+}
+
+function fr24Button(code) {
+  return `
+    <div class="live-check">
+      <p class="desc-text">These runways are predicted from the wind and published schedules. Air traffic control also weighs things like a wet runway, gusts and the forecast, so check the live picture before you set off.</p>
+      <a class="btn-secondary fr24-btn" href="${fr24Url(code)}" target="_blank" rel="noopener">
+        ${icon('radar')} <span>Watch live on Flightradar24</span> ${icon('external-link')}
+      </a>
+    </div>`;
 }
 
 function windLine(ops) {
@@ -164,10 +183,86 @@ function renderDashboard(opsAll) {
 
 // ---------------------------------------------------------------- airport view
 
-let leaflet = null; // { map, runways: Map, spots: Map, aircraft: LayerGroup, code }
+let leaflet = null; // { map, runways: Map, spots: Map, code }
+
+// Card markup for the airport page, keyed by layout id.
+function airportCards(code) {
+  const ap = AIRPORTS[code];
+  const cards = {
+    runways: `
+      <h3>${icon('plane-takeoff')} Active Runways</h3>
+      <div id="d-runways"></div>
+      <p class="hours-line" id="d-status"></p>
+      ${fr24Button(code)}`,
+    wind: `
+      <h3>${icon('wind')} Wind at ${esc(ap.name)}</h3>
+      <div id="d-wind"></div>`,
+    tips: `
+      <h3>${icon('lightbulb')} Good to Know</h3>
+      <ul class="tip-grid">
+        ${ap.tips.map(t => `
+          <li class="tip-tile">
+            <span class="tip-icon">${icon(t.icon)}</span>
+            <span><strong>${esc(t.title)}</strong>${esc(t.text)}</span>
+          </li>`).join('')}
+      </ul>`,
+    light: `
+      <h3>${icon('sun')} Light at the Spots</h3>
+      <div id="d-light"></div>`,
+    spots: `
+      <h3>${icon('map-pin')} Spotting Locations</h3>
+      <div class="spotting-list" id="d-spots"></div>`,
+    diagram: `
+      <div class="map-card-header">
+        <h3>${icon('git-commit-horizontal')} Runway Diagram</h3>
+        <div id="d-preview" class="preview-toggle"></div>
+      </div>
+      <div class="airport-diagram" id="d-diagram"></div>
+      <ul class="legend dg-legend" aria-label="Diagram key">
+        <li class="legend-item"><span class="key-line arrival"></span> Landing</li>
+        <li class="legend-item"><span class="key-line departure"></span> Departing</li>
+        <li class="legend-item"><span class="key-line mixed"></span> Same runway for both</li>
+        <li class="legend-item"><span class="key-line idle"></span> Not in use</li>
+        <li class="legend-item"><span class="key-pin">1</span> Spot (bright = good now, wedge = where you face)</li>
+      </ul>
+      <div class="spot-key" id="d-spot-key"></div>`,
+    map: `
+      <div class="map-card-header">
+        <h3>${icon('map')} Map</h3>
+      </div>
+      <div class="leaflet-host" id="d-map" role="region" aria-label="Map of ${esc(ap.name)} with spotting locations"></div>
+      <div class="map-tips">${icon('info')}<span>Select a pin for photos, directions and lighting. Bright pins suit the current runway configuration.</span></div>`,
+  };
+  if (code === 'LHR') {
+    cards.alternation = `
+      <h3>${icon('calendar')} Alternation & Respite</h3>
+      <div id="d-alternation"></div>`;
+  }
+  return cards;
+}
+
+// Toolbar shown on each card while editing the layout.
+function cardTools(id) {
+  const name = esc(CARDS[id]);
+  return `
+    <div class="card-tools">
+      <span class="card-handle" title="Drag to move" aria-hidden="true">${icon('grip-vertical')}</span>
+      <span class="card-tools-spacer"></span>
+      <button type="button" class="card-tool" data-layout-action="up" data-card="${id}" aria-label="Move ${name} up" title="Move up">${icon('arrow-up')}</button>
+      <button type="button" class="card-tool" data-layout-action="down" data-card="${id}" aria-label="Move ${name} down" title="Move down">${icon('arrow-down')}</button>
+      <button type="button" class="card-tool" data-layout-action="column" data-card="${id}" aria-label="Move ${name} to the other column" title="Move to the other column (top or bottom section on small screens)">${icon('arrow-left-right')}</button>
+      <button type="button" class="card-tool" data-layout-action="hide" data-card="${id}" aria-label="Hide ${name}" title="Hide">${icon('eye-off')}</button>
+    </div>`;
+}
 
 function buildAirportView(code) {
   const ap = AIRPORTS[code];
+  const cards = airportCards(code);
+  const section = id => `
+    <section class="glass-card ${id === 'diagram' || id === 'map' ? 'map-card' : 'detail-card'}" data-card="${id}" aria-label="${esc(CARDS[id])}">
+      ${cardTools(id)}
+      ${cards[id]}
+    </section>`;
   $('view-airport').innerHTML = `
     <div class="detail-header glass-card">
       <a href="#/" class="back-link">${icon('chevron-left')} Back to Dashboard</a>
@@ -175,65 +270,139 @@ function buildAirportView(code) {
         <h2>${esc(ap.fullName)}</h2>
         <span id="d-badge"></span>
       </div>
-      <span class="airport-code-large">${ap.code} / ${ap.icao}</span>
+      <div class="detail-header-end">
+        <span class="airport-code-large">${ap.code} / ${ap.icao}</span>
+        <button type="button" class="btn-secondary layout-toggle" id="layout-toggle" aria-pressed="false">${icon('layout-dashboard')} <span>Edit layout</span></button>
+      </div>
+    </div>
+    <div class="layout-bar glass-card" id="layout-bar" hidden>
+      <p>${icon('move')} <span>Drag cards by the handle, or use the arrow buttons. Your layout is saved in this browser and used for every airport.</span></p>
+      <div class="layout-hidden" id="layout-hidden"></div>
+      <div class="layout-bar-actions">
+        <button type="button" class="btn-secondary" id="layout-reset">${icon('rotate-ccw')} <span>Reset layout</span></button>
+        <button type="button" class="btn-secondary layout-done" id="layout-done">${icon('check')} <span>Done</span></button>
+      </div>
     </div>
     <div class="detail-grid">
-      <div class="detail-info-pane">
-        <section class="glass-card detail-card">
-          <h3>${icon('plane-takeoff')} Active Runways</h3>
-          <div id="d-runways"></div>
-          <p class="hours-line" id="d-status"></p>
-        </section>
-        ${code === 'LHR' ? `<section class="glass-card detail-card"><h3>${icon('calendar')} Alternation & Respite</h3><div id="d-alternation"></div></section>` : ''}
-        <section class="glass-card detail-card">
-          <h3>${icon('wind')} Wind at ${esc(ap.name)}</h3>
-          <div id="d-wind"></div>
-        </section>
-        <section class="glass-card detail-card">
-          <h3>${icon('lightbulb')} Good to Know</h3>
-          <ul class="tip-grid">
-            ${ap.tips.map(t => `
-              <li class="tip-tile">
-                <span class="tip-icon">${icon(t.icon)}</span>
-                <span><strong>${esc(t.title)}</strong>${esc(t.text)}</span>
-              </li>`).join('')}
-          </ul>
-        </section>
-        <section class="glass-card detail-card">
-          <h3>${icon('radar')} Live Traffic</h3>
-          <div id="d-traffic" aria-live="polite"></div>
-        </section>
-        <section class="glass-card detail-card">
-          <h3>${icon('map-pin')} Spotting Locations</h3>
-          <div class="spotting-list" id="d-spots"></div>
-        </section>
-      </div>
-      <div class="detail-map-pane">
-        <section class="glass-card map-card">
-          <div class="map-card-header">
-            <h3>${icon('git-commit-horizontal')} Runway Diagram</h3>
-            <div id="d-preview" class="preview-toggle"></div>
-          </div>
-          <div class="airport-diagram" id="d-diagram"></div>
-          <ul class="legend dg-legend" aria-label="Diagram key">
-            <li class="legend-item"><span class="key-line arrival"></span> Landing</li>
-            <li class="legend-item"><span class="key-line departure"></span> Departing</li>
-            <li class="legend-item"><span class="key-line mixed"></span> Same runway for both</li>
-            <li class="legend-item"><span class="key-line idle"></span> Not in use</li>
-            <li class="legend-item"><span class="key-pin">1</span> Spot (bright = good now, wedge = where you face)</li>
-          </ul>
-          <div class="spot-key" id="d-spot-key"></div>
-        </section>
-        <section class="glass-card map-card">
-          <div class="map-card-header">
-            <h3>${icon('map')} Map & Live Aircraft</h3>
-          </div>
-          <div class="leaflet-host" id="d-map" role="region" aria-label="Map of ${esc(ap.name)} with spotting locations and live aircraft"></div>
-          <div class="map-tips">${icon('info')}<span>Select a pin for photos, directions and lighting. Bright pins suit the current runway configuration.</span></div>
-        </section>
-      </div>
+      <div class="detail-info-pane" data-column="left">${Object.keys(cards).map(section).join('')}</div>
+      <div class="detail-map-pane" data-column="right"></div>
     </div>`;
   initLeaflet(code);
+  applyLayout();
+  initSortable();
+  setEditing(editingLayout);
+}
+
+// ---------------------------------------------------------------- customisable layout
+
+let layout = loadLayout();
+let editingLayout = false;
+let sortables = [];
+
+/** Cards present on this page and not hidden, in either column. */
+function shownCards() {
+  return [...document.querySelectorAll('#view-airport [data-card]')]
+    .map(el => el.dataset.card)
+    .filter(id => !layout.hidden.includes(id));
+}
+
+/** Put each card in its column and order, hide hidden ones, refresh the controls. */
+function applyLayout() {
+  const view = $('view-airport');
+  for (const col of ['left', 'right']) {
+    const host = view.querySelector(`[data-column="${col}"]`);
+    for (const id of layout[col]) {
+      const el = view.querySelector(`section[data-card="${id}"]`);
+      if (el) host.appendChild(el);
+    }
+  }
+  const shown = shownCards();
+  for (const el of view.querySelectorAll('section[data-card]')) {
+    el.hidden = layout.hidden.includes(el.dataset.card);
+  }
+  for (const col of ['left', 'right']) {
+    const ids = layout[col].filter(id => shown.includes(id));
+    ids.forEach((id, i) => {
+      const el = view.querySelector(`section[data-card="${id}"]`);
+      el.querySelector('[data-layout-action="up"]').disabled = i === 0;
+      el.querySelector('[data-layout-action="down"]').disabled = i === ids.length - 1;
+    });
+  }
+  const hiddenHere = layout.hidden.filter(id => view.querySelector(`section[data-card="${id}"]`));
+  $('layout-hidden').innerHTML = hiddenHere.length
+    ? `<span class="muted small">Hidden:</span> ${hiddenHere.map(id => `<button type="button" class="spot-chip" data-layout-action="show" data-card="${id}">${icon('eye')} ${esc(CARDS[id])}</button>`).join('')}`
+    : '';
+  $('layout-reset').disabled = isDefault(layout);
+  // Leaflet measures its container once; tell it when the card moves or resizes.
+  if (leaflet) requestAnimationFrame(() => leaflet?.map.invalidateSize());
+}
+
+function updateLayout(next, message) {
+  layout = next;
+  saveLayout(layout);
+  applyLayout();
+  if (message) toast(message);
+}
+
+function setEditing(on) {
+  editingLayout = on;
+  const view = $('view-airport');
+  view.classList.toggle('editing-layout', on);
+  $('layout-bar').hidden = !on;
+  const btn = $('layout-toggle');
+  btn.setAttribute('aria-pressed', String(on));
+  sortables.forEach(sb => sb.option('disabled', !on));
+  if (leaflet) requestAnimationFrame(() => leaflet?.map.invalidateSize());
+}
+
+function initSortable() {
+  sortables.forEach(sb => sb.destroy());
+  sortables = [...document.querySelectorAll('#view-airport [data-column]')].map(host => Sortable.create(host, {
+    group: 'airport-cards',
+    handle: '.card-handle',
+    draggable: 'section[data-card]',
+    animation: 150,
+    ghostClass: 'card-ghost',
+    // Sortable's own pointer dragging: consistent on mouse and touch, and not
+    // subject to browser quirks in native drag-and-drop.
+    forceFallback: true,
+    fallbackOnBody: true,
+    fallbackTolerance: 3,
+    scroll: true,
+    bubbleScroll: true,
+    disabled: !editingLayout,
+    onEnd: () => {
+      const shown = shownCards();
+      const order = col => [...document.querySelectorAll(`#view-airport [data-column="${col}"] > section[data-card]`)]
+        .map(el => el.dataset.card).filter(id => shown.includes(id));
+      let next = applyDragOrder(layout, 'left', order('left'), shown);
+      next = applyDragOrder(next, 'right', order('right'), shown);
+      updateLayout(next);
+    },
+  }));
+}
+
+const normaliseDefault = () => ({ left: [...DEFAULT_LAYOUT.left], right: [...DEFAULT_LAYOUT.right], hidden: [] });
+
+function handleLayoutAction(btn) {
+  const { layoutAction: action, card: id } = btn.dataset;
+  const name = CARDS[id];
+  if (action === 'up' || action === 'down') {
+    updateLayout(moveCard(layout, id, action === 'up' ? -1 : 1, shownCards()), `${name} moved ${action}`);
+    // Keep keyboard focus on the card that moved.
+    const section = document.querySelector(`#view-airport section[data-card="${id}"]`);
+    const same = section.querySelector(`[data-layout-action="${action}"]`);
+    (same.disabled ? section.querySelector(`[data-layout-action="${action === 'up' ? 'down' : 'up'}"]`) : same).focus();
+  } else if (action === 'column') {
+    updateLayout(switchColumn(layout, id), `${name} moved to the other column`);
+    document.querySelector(`#view-airport section[data-card="${id}"] [data-layout-action="column"]`).focus();
+  } else if (action === 'hide') {
+    updateLayout(setHidden(layout, id, true), `${name} hidden`);
+    $('layout-done').focus();
+  } else if (action === 'show') {
+    updateLayout(setHidden(layout, id, false), `${name} shown`);
+    document.querySelector(`#view-airport section[data-card="${id}"] [data-layout-action="hide"]`).focus();
+  }
 }
 
 function renderAirportView(code, ops) {
@@ -253,8 +422,7 @@ function renderAirportView(code, ops) {
   }[ops.choice.reason];
   $('d-wind').innerHTML = `
     ${windLine(ops)}
-    <p class="desc-text">${esc(reason)}</p>
-    ${w.raw ? `<p class="metar"><span class="muted">METAR</span> <code>${esc(w.raw)}</code></p>` : ''}`;
+    <p class="desc-text">${esc(reason)}</p>`;
 
   $('d-spots').innerHTML = airportSpots(code).map((spot, i) => {
     const active = isSpotActive(spot, ops);
@@ -274,8 +442,8 @@ function renderAirportView(code, ops) {
   }).join('');
 
   renderDiagram(code, ops);
+  renderLight(code);
   updateLeaflet(code, ops);
-  renderTraffic(code, ops);
 }
 
 // ---------------------------------------------------------------- runway diagram
@@ -355,8 +523,7 @@ function initLeaflet(code) {
     bounds.extend(s.position);
   });
   map.fitBounds(bounds.pad(0.25));
-  const aircraft = L.layerGroup().addTo(map);
-  leaflet = { map, runways, spots, aircraft, code };
+  leaflet = { map, runways, spots, code };
 }
 
 function updateLeaflet(code, ops) {
@@ -372,87 +539,58 @@ function updateLeaflet(code, ops) {
     const active = isSpotActive(s, ops);
     leaflet.spots.get(s.id)?.getElement()?.querySelector('.spot-num')?.classList.toggle('active', active);
   }
-  leaflet.aircraft.clearLayers();
-  const tr = state.traffic;
-  if (!tr || tr.code !== code || tr.status !== 'ok' || state.timeMode !== 'live') return;
-  for (const ac of tr.aircraft) {
-    const match = tr.inference.matched.get(ac.id);
-    const html = `<div class="ac-icon ${match ? `ac-${match.use}` : ''} ${ac.onGround ? 'ac-ground' : ''}" style="transform: rotate(${Math.round(ac.track || 0)}deg)">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2 L13.5 9 L21 13 L21 15 L13.5 12.5 L13 18 L15.5 20 L15.5 21.5 L12 20.5 L8.5 21.5 L8.5 20 L11 18 L10.5 12.5 L3 15 L3 13 L10.5 9 Z" fill="currentColor"/></svg></div>`;
-    const tip = [ac.callsign, ac.type, ac.onGround ? 'on ground' : ac.altFt != null ? `${ac.altFt.toLocaleString('en-GB')} ft` : '', ac.speedKt != null ? `${ac.speedKt} kt` : '', match ? `${match.use} ${match.runway}` : '']
-      .filter(Boolean).map(esc).join(' · ');
-    window.L.marker([ac.lat, ac.lon], {
-      icon: window.L.divIcon({ html, className: 'ac-marker', iconSize: [22, 22], iconAnchor: [11, 11] }),
-      keyboard: false,
-    }).bindTooltip(tip).addTo(leaflet.aircraft);
-  }
 }
 
-// ---------------------------------------------------------------- live traffic
+// ---------------------------------------------------------------- light at the spots
 
-let trafficTimer = null;
-let trafficController = null;
-
-function stopTraffic() {
-  clearInterval(trafficTimer);
-  trafficTimer = null;
-  trafficController?.abort();
-  trafficController = null;
-}
-
-function startTraffic(code) {
-  stopTraffic();
-  if (state.timeMode !== 'live' || document.hidden) return;
-  const poll = async () => {
-    trafficController?.abort();
-    const ctrl = new AbortController();
-    trafficController = ctrl;
-    if (!state.traffic || state.traffic.code !== code) state.traffic = { code, status: 'loading' };
-    try {
-      const { source, aircraft } = await fetchTraffic(code, { signal: ctrl.signal });
-      if (ctrl.signal.aborted) return;
-      state.traffic = { code, status: 'ok', source, aircraft, inference: inferRunwayUse(code, aircraft), updated: new Date() };
-    } catch (err) {
-      if (ctrl.signal.aborted) return;
-      state.traffic = { code, status: 'error', error: err.message };
-    }
-    scheduleRender(true);
-  };
-  poll();
-  trafficTimer = setInterval(poll, TRAFFIC_INTERVAL_MS);
-}
-
-function renderTraffic(code, ops) {
-  const el = $('d-traffic');
+function renderLight(code) {
+  const el = $('d-light');
   if (!el) return;
-  const tr = state.traffic;
-  if (state.timeMode !== 'live') {
-    el.innerHTML = '<p class="desc-text">Live traffic is shown in live time only.</p>';
+  const ap = AIRPORTS[code];
+  const t = now();
+  const noon = londonWallTimeToDate(`${londonParts(t).ymd}T12:00`);
+  const times = sunTimes(noon, ...ap.position);
+  const c = d => (d ? formatLondonClock(d, false) : '—');
+  if (!times.sunrise || !times.sunset) {
+    el.innerHTML = '<p class="desc-text">No sunrise or sunset today.</p>';
     return;
   }
-  if (!tr || tr.code !== code || tr.status === 'loading') {
-    el.innerHTML = '<p class="desc-text">Loading aircraft near the airport…</p>';
-    return;
-  }
-  if (tr.status === 'error') {
-    el.innerHTML = `<p class="desc-text">Live traffic is unavailable right now (${esc(tr.error)}).</p>`;
-    return;
-  }
-  const inf = tr.inference;
-  const airborne = tr.aircraft.filter(a => !a.onGround).length;
-  let verdict;
-  if (!inf.bestArrival && !inf.bestDeparture) {
-    verdict = '<p class="desc-text">No aircraft on approach or climb-out right now.</p>';
-  } else {
-    const parts = [];
-    if (inf.bestArrival) parts.push(`landing on <strong>${esc(inf.bestArrival)}</strong> (${inf.arrivals[inf.bestArrival]})`);
-    if (inf.bestDeparture) parts.push(`departing from <strong>${esc(inf.bestDeparture)}</strong> (${inf.departures[inf.bestDeparture]})`);
-    const disagrees = inf.bestArrival && ops.arrivals.length && !ops.arrivals.includes(inf.bestArrival);
-    verdict = `<p class="desc-text">Aircraft seen ${parts.join(' and ')}.</p>` + (disagrees
-      ? `<div class="preference-note warning-text">${icon('triangle-alert')} <span>Live traffic disagrees with the prediction (${esc(ops.arrivals.join(', '))}). Trust what you see in the sky.</span></div>`
-      : `<div class="preference-note success-text">${icon('circle-check')} <span>Live traffic matches the predicted runway.</span></div>`);
-  }
-  el.innerHTML = `${verdict}<p class="muted small">${airborne} airborne aircraft within 25 nm · ${esc(tr.source)} · updated ${formatLondonClock(tr.updated)}</p>`;
+  const span = times.sunset - times.sunrise;
+  const pct = d => Math.min(100, Math.max(0, ((d - times.sunrise) / span) * 100));
+  const nowMarker = t >= times.sunrise && t <= times.sunset
+    ? `<span class="lt-now" style="left:${pct(t).toFixed(2)}%"></span>` : '';
+
+  const rows = airportSpots(code).map((spot, i) => {
+    const tl = lightingTimeline(spot.position, spot.viewBearing, noon);
+    const best = tl.best.length
+      ? `Front-lit ${tl.best.map(b => `${c(b.start)}–${c(b.end)}`).join(', ')}`
+      : 'Not front-lit today';
+    const segs = tl.segments.map(sg => {
+      const left = pct(sg.start);
+      return `<span class="lt-seg lt-${sg.key}" style="left:${left.toFixed(2)}%;width:${(pct(sg.end) - left).toFixed(2)}%"></span>`;
+    }).join('');
+    const nowLight = spotLighting(spot, t);
+    return `
+      <li class="lt-row">
+        <div class="lt-head">
+          <span class="spot-num active" aria-hidden="true">${i + 1}</span>
+          <span class="lt-name">${esc(spot.name)}</span>
+          <span class="lt-best ${tl.best.length ? '' : 'muted'}">${esc(best)}</span>
+        </div>
+        <div class="lt-bar" role="img" aria-label="${esc(spot.name)}: ${esc(best)}. Now: ${esc(nowLight.label)}.">${segs}${nowMarker}</div>
+      </li>`;
+  }).join('');
+
+  el.innerHTML = `
+    <p class="lt-summary">Sunrise <strong>${c(times.sunrise)}</strong> · golden hour until ${c(times.goldenMorningEnd)} and from ${c(times.goldenEveningStart)} · sunset <strong>${c(times.sunset)}</strong></p>
+    <ul class="lt-list">${rows}</ul>
+    <div class="lt-axis" aria-hidden="true"><span>${c(times.sunrise)}</span><span>${c(times.solarNoon)}</span><span>${c(times.sunset)}</span></div>
+    <ul class="legend lt-legend" aria-label="Light key">
+      <li class="legend-item"><span class="lt-key lt-front"></span> Front-lit (sun behind you)</li>
+      <li class="legend-item"><span class="lt-key lt-side"></span> Side-lit</li>
+      <li class="legend-item"><span class="lt-key lt-back"></span> Backlit</li>
+      ${nowMarker ? '<li class="legend-item"><span class="lt-key lt-now-key"></span> Now</li>' : ''}
+    </ul>`;
 }
 
 // ---------------------------------------------------------------- sidebar
@@ -517,15 +655,11 @@ function renderClock() {
 }
 
 function renderSunPanel() {
-  const code = focusCode();
-  const ap = AIRPORTS[code];
   const t = now();
-  const p = londonParts(t);
-  const noon = londonWallTimeToDate(`${p.ymd}T12:00`);
-  const times = sunTimes(noon, ...ap.position);
-  const pos = sunPosition(t, ...ap.position);
+  const noon = londonWallTimeToDate(`${londonParts(t).ymd}T12:00`);
+  const times = sunTimes(noon, ...LONDON_CENTRE);
+  const pos = sunPosition(t, ...LONDON_CENTRE);
   const c = d => (d ? formatLondonClock(d, false) : '—');
-  $('sun-airport').textContent = `at ${ap.name}`;
   $('sun-grid').innerHTML = `
     <div><dt>${icon('sunrise')} Sunrise</dt><dd>${c(times.sunrise)}</dd></div>
     <div><dt>${icon('sunset')} Sunset</dt><dd>${c(times.sunset)}</dd></div>
@@ -562,7 +696,6 @@ function render() {
     AIRPORT_ORDER.map(c => [opsAll[c].arrivals, opsAll[c].departures, opsAll[c].status.phase, opsAll[c].status.label,
       opsAll[c].alternation?.period, opsAll[c].alternation?.weekCommencing, opsAll[c].wind]),
     Math.floor(t.getTime() / 300000), // sun/lighting refresh every 5 minutes
-    state.traffic?.updated?.getTime(), state.traffic?.status,
   ]);
   if (signature === lastSignature) return;
   lastSignature = signature;
@@ -624,9 +757,7 @@ function applyHash() {
   }
   if (routeChanged) {
     diagramPreview = null;
-    stopTraffic();
-    state.traffic = null;
-    if (state.route.view === 'airport') startTraffic(state.route.code);
+    editingLayout = false;
     if (state.route.view !== 'dashboard') $('main-content').focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
   }
@@ -636,6 +767,7 @@ function applyHash() {
 // ---------------------------------------------------------------- weather
 
 let weatherController = null;
+let lastLiveWeather = 0; // when live weather was last requested (ms)
 
 async function refreshWeather() {
   weatherController?.abort();
@@ -643,6 +775,7 @@ async function refreshWeather() {
   weatherController = ctrl;
   try {
     if (state.timeMode === 'live') {
+      lastLiveWeather = Date.now();
       state.weatherStatus = 'loading';
       scheduleRender(true);
       const data = await fetchLiveWeather({ signal: ctrl.signal });
@@ -694,11 +827,9 @@ function setTimeMode(mode) {
   if (mode === 'sim') {
     state.simTime = state.simTime || new Date(Math.floor(Date.now() / 60000) * 60000);
     state.timeMode = 'sim';
-    stopTraffic();
   } else {
     state.timeMode = 'live';
     state.simTime = null;
-    if (state.route.view === 'airport') startTraffic(state.route.code);
   }
   refreshWeather();
   scheduleRender(true);
@@ -716,7 +847,7 @@ function setSimTime(value) {
 function openSpotterModal(id) {
   const spot = SPOTS.find(s => s.id === id);
   if (!spot) return;
-  const ops = computeAirportOps(spot.airport, now(), windFor(spot.airport));
+  const ops = allOps()[spot.airport];
   const active = isSpotActive(spot, ops);
   const light = spotLighting(spot, now());
   $('modal-spot-name').textContent = spot.name;
@@ -810,7 +941,29 @@ function init() {
     const target = e.target.closest('[data-spot]');
     if (target) openSpotterModal(target.dataset.spot);
   };
-  $('view-airport').addEventListener('click', openFromEvent);
+  $('view-airport').addEventListener('click', e => {
+    const layoutBtn = e.target.closest('[data-layout-action]');
+    if (layoutBtn) return handleLayoutAction(layoutBtn);
+    if (e.target.closest('#layout-toggle')) return setEditing(!editingLayout);
+    if (e.target.closest('#layout-done')) {
+      setEditing(false);
+      $('layout-toggle').focus();
+      return;
+    }
+    if (e.target.closest('#layout-reset')) {
+      updateLayout(normaliseDefault(), 'Layout reset');
+      return;
+    }
+    openFromEvent(e);
+  });
+  // Escape leaves layout editing from anywhere on the page (the spot dialog
+  // handles its own Escape).
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && editingLayout && !$('spotter-modal').open && $('layout-toggle')) {
+      setEditing(false);
+      $('layout-toggle').focus();
+    }
+  });
   $('view-airport').addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('g[data-spot]')) {
       e.preventDefault();
@@ -824,8 +977,9 @@ function init() {
 
   window.addEventListener('hashchange', applyHash);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopTraffic();
-    else if (state.route.view === 'airport' && state.timeMode === 'live') startTraffic(state.route.code);
+    // Nothing is fetched while the page isn't visible; catch up on return.
+    if (!document.hidden && state.timeMode === 'live' && state.windMode === 'auto' &&
+        Date.now() - lastLiveWeather >= WEATHER_INTERVAL_MS) refreshWeather();
   });
 
   applyHash();
@@ -833,7 +987,9 @@ function init() {
   setInterval(() => {
     if (state.timeMode === 'live') { renderClock(); scheduleRender(); }
   }, 1000);
-  setInterval(() => { if (state.timeMode === 'live' && state.windMode === 'auto') refreshWeather(); }, WEATHER_INTERVAL_MS);
+  setInterval(() => {
+    if (state.timeMode === 'live' && state.windMode === 'auto' && !document.hidden) refreshWeather();
+  }, WEATHER_INTERVAL_MS);
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker registration failed', err));
